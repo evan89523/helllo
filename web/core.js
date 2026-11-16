@@ -603,6 +603,45 @@
     return { hits, missing, date: feed.date || null, usdTwd: num(feed.usd_twd, NaN) > 0 ? num(feed.usd_twd) : null, usdDate: dateOf("us") };
   }
 
+  // 資產配置（圓餅圖用）：by = "position" 依個股、"category" 依類別。總和為總資產（含現金），不扣借款。
+  const ALLOC_CATS = [["stock", "正股"], ["trust", "持股信託"], ["bond_etf", "美債 ETF"], ["cash", "現金"]];
+  function allocation(s, by = "position", maxSlices = 6) {
+    const groups = new Map();
+    const add = (key, label, value, cat) => {
+      if (!(value > 0)) return;
+      const g = groups.get(key) || { key, label, value: 0, category: cat };
+      g.value += value;
+      groups.set(key, g);
+    };
+    for (const p of s.positions) {
+      const h = p.h;
+      if (by === "category") {
+        const c = ALLOC_CATS.find(([k]) => k === h.category);
+        add(h.category, c ? c[1] : h.category, p.mv, h.category);
+      } else {
+        const base = String(h.name || h.symbol).replace(/（[^）]*）|\([^)]*\)/g, "").trim() || h.symbol;
+        const label = h.category === "trust" ? `${base}（信託）` : base;
+        add(`${h.category}:${h.symbol}`, label, p.mv, h.category);
+      }
+    }
+    add(by === "category" ? "cash" : "cash:CASH", "現金", s.cash, "cash");
+    let rows = [...groups.values()];
+    if (by === "category") {
+      const order = ALLOC_CATS.map(([k]) => k);
+      rows.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
+    } else {
+      rows.sort((a, b) => b.value - a.value);
+      if (rows.length > maxSlices) {
+        const rest = rows.slice(maxSlices - 1);
+        rows = rows.slice(0, maxSlices - 1);
+        rows.push({ key: "other", label: `其他 ${rest.length} 項`, value: rest.reduce((a, r) => a + r.value, 0), category: "other", members: rest.map((r) => r.label) });
+      }
+    }
+    const total = rows.reduce((a, r) => a + r.value, 0);
+    for (const r of rows) r.ratio = total > 0 ? r.value / total : 0;
+    return rows;
+  }
+
   function snapshot(s, verdict) {
     return {
       date: s.asOf,
@@ -619,8 +658,9 @@
   }
 
   const api = {
-    VERSION: 6, // 與 app.js 的 APP_VERSION 一致；不一致代表手機上新舊檔案混用
+    VERSION: 7, // 與 app.js 的 APP_VERSION 一致；不一致代表手機上新舊檔案混用
     DEFAULT_STRATEGY,
+    allocation,
     LEVELS,
     emptyState,
     normalize,

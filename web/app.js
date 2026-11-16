@@ -2,7 +2,7 @@
 (function () {
   "use strict";
   const C = window.Core;
-  const APP_VERSION = 6;
+  const APP_VERSION = 7;
 
   // 手機上的快取若混到舊版 core.js，清掉快取並重新載入一次（避免按鈕沒反應）
   if (!C || C.VERSION !== APP_VERSION) {
@@ -128,6 +128,62 @@
     });
   }
 
+  // ---------- 資產配置圓餅圖 ----------
+  const ALLOC_COLORS = ["var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)", "var(--c5)", "var(--c6)"];
+  const ALLOC_CAT_COLOR = { stock: "var(--c1)", trust: "var(--c2)", bond_etf: "var(--c3)", cash: "var(--c4)" };
+  let allocBy = "position";
+  try {
+    allocBy = localStorage.getItem("asset-tracker-alloc-by") === "category" ? "category" : "position";
+  } catch (e) {}
+  let allocPick = null;
+
+  function arcPath(cx, cy, r0, r1, a0, a1) {
+    const pt = (r, a) => `${(cx + r * Math.sin(a)).toFixed(3)} ${(cy - r * Math.cos(a)).toFixed(3)}`;
+    const large = a1 - a0 > Math.PI ? 1 : 0;
+    return `M${pt(r1, a0)}A${r1} ${r1} 0 ${large} 1 ${pt(r1, a1)}L${pt(r0, a1)}A${r0} ${r0} 0 ${large} 0 ${pt(r0, a0)}Z`;
+  }
+
+  function renderAllocation(s) {
+    const rows = C.allocation(s, allocBy);
+    if (!rows.length) return "";
+    const color = (r, i) => (r.category === "other" ? "var(--c-other)" : allocBy === "category" ? ALLOC_CAT_COLOR[r.key] || "var(--c-other)" : ALLOC_COLORS[i % ALLOC_COLORS.length]);
+    const total = rows.reduce((a, r) => a + r.value, 0);
+    const picked = rows.find((r) => r.key === allocPick) || null;
+    let a = 0;
+    const slices = rows
+      .map((r, i) => {
+        const a0 = a;
+        a += r.ratio * 2 * Math.PI;
+        const a1 = rows.length === 1 ? a0 + 2 * Math.PI - 1e-4 : a;
+        const dim = picked && picked !== r ? ' opacity=".35"' : "";
+        const grow = picked === r ? 4 : 0;
+        return `<path d="${arcPath(60, 60, 34, 54 + grow, a0, a1)}" fill="${color(r, i)}"${dim} stroke="var(--surface)" stroke-width="1.5"
+          data-act="alloc-pick" data-key="${esc(r.key)}"><title>${esc(r.label)}：${fmt(r.value)}（${pct(r.ratio)}）</title></path>`;
+      })
+      .join("");
+    const center = picked
+      ? `<text x="60" y="56" class="donut-k">${esc(picked.label.length > 5 ? picked.label.slice(0, 5) + "…" : picked.label)}</text><text x="60" y="71" class="donut-v">${pct(picked.ratio)}</text>`
+      : `<text x="60" y="56" class="donut-k">總資產</text><text x="60" y="71" class="donut-v">${esc(wan(total))}</text>`;
+    const legend = rows
+      .map(
+        (r, i) => `<div class="alloc-row${picked === r ? " on" : ""}" data-act="alloc-pick" data-key="${esc(r.key)}">
+          <i class="sw" style="background:${color(r, i)}"></i>
+          <span class="alloc-name">${esc(r.label)}${r.members ? `<span class="s">${esc(r.members.join("、"))}</span>` : ""}</span>
+          <span class="alloc-pct">${pct(r.ratio)}</span><span class="alloc-val">${fmt(r.value)}</span></div>`
+      )
+      .join("");
+    const btn = (k, t) => `<button class="seg-btn${allocBy === k ? " on" : ""}" data-act="alloc-by" data-by="${k}" aria-pressed="${allocBy === k}">${t}</button>`;
+    return `<h2>資產配置</h2>
+      <div class="card">
+        <div class="seg-toggle" role="group" aria-label="圓餅圖分類方式">${btn("position", "依個股")}${btn("category", "依類別")}</div>
+        <div class="alloc">
+          <svg viewBox="0 0 120 120" class="donut" role="img" aria-label="資產配置：${esc(rows.map((r) => `${r.label} ${pct(r.ratio)}`).join("，"))}">${slices}${center}</svg>
+          <div class="alloc-legend">${legend}</div>
+        </div>
+        <div class="s" style="margin-top:8px">比例以總資產（含借款買進的部位與現金）計算；點一下扇形或名稱可以單獨看。</div>
+      </div>`;
+  }
+
   // ---------- 總覽 ----------
   function renderOverview() {
     if (!state.holdings.length) return renderWelcome();
@@ -200,6 +256,8 @@
         <div class="card"><div class="k">債券比重</div><div class="v">${pct(s.bondRatio)}</div>
           <div class="s">${trend.known ? `${esc(trend.symbol)} ${trend.up ? "站上" : "跌破"} ${st.trend_ma_days} 日線` : `趨勢資料 ${trend.days}/${st.trend_ma_days} 天`}</div></div>
       </div>
+
+      ${renderAllocation(s)}
 
       <h2>每一筆資產是用誰的錢買的</h2>
       <div class="card">
@@ -925,6 +983,18 @@
       paste: pasteJson,
       demo: loadDemo,
       "force-update": forceUpdate,
+      "alloc-by": () => {
+        allocBy = el.dataset.by === "category" ? "category" : "position";
+        allocPick = null;
+        try {
+          localStorage.setItem("asset-tracker-alloc-by", allocBy);
+        } catch (e) {}
+        render();
+      },
+      "alloc-pick": () => {
+        allocPick = allocPick === el.dataset.key ? null : el.dataset.key;
+        render();
+      },
       reset: () => {
         if (confirm("確定清除這支手機上的所有資料？建議先匯出備份。")) {
           state = C.emptyState();

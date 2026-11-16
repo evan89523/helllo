@@ -22,6 +22,7 @@
   --own: #2a78d6; --own-dark: #1c5cab; --borrowed: #eb6834; --borrowed-ink: #b9441a;
   --good: #0ca30c; --warning: #fab219; --serious: #ec835a; --critical: #d03b3b;
   --pos: #006300; --neg: #d03b3b; --accent: #2a78d6;
+  --c1: #2a78d6; --c2: #1baf7a; --c3: #6250d6; --c4: #eda100; --c5: #e87ba4; --c6: #008300; --c-other: #b5b3ab;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -30,6 +31,7 @@
     --grid: #2c2c2a; --ring: rgba(255,255,255,0.10); --field: #2c2c2a;
     --own: #3987e5; --own-dark: #184f95; --borrowed: #d95926; --borrowed-ink: #f08a5d;
     --pos: #0ca30c; --neg: #e66767; --accent: #3987e5;
+    --c1: #3987e5; --c2: #199e70; --c3: #9085e9; --c4: #c98500; --c5: #d55181; --c6: #0ca30c; --c-other: #5f5e5a;
   }
 }
 :root[data-theme="dark"] {
@@ -38,6 +40,7 @@
   --grid: #2c2c2a; --ring: rgba(255,255,255,0.10); --field: #2c2c2a;
   --own: #3987e5; --own-dark: #184f95; --borrowed: #d95926; --borrowed-ink: #f08a5d;
   --pos: #0ca30c; --neg: #e66767; --accent: #3987e5;
+  --c1: #3987e5; --c2: #199e70; --c3: #9085e9; --c4: #c98500; --c5: #d55181; --c6: #0ca30c; --c-other: #5f5e5a;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
@@ -162,6 +165,23 @@ legend { font-size: 13px; color: var(--ink-2); padding: 0 4px; }
 .due.soon { border-color: var(--serious); color: var(--ink); }
 .cat-row { display: grid; grid-template-columns: 3.5em 1fr auto; gap: 8px; align-items: center; font-size: 13px; margin-top: 6px; }
 .cat-bar { height: 10px; border-radius: 0 4px 4px 0; background: var(--own); min-width: 2px; }
+.seg-toggle { display: inline-flex; background: var(--field); border-radius: 999px; padding: 3px; margin-bottom: 12px; }
+.seg-btn { appearance: none; border: 0; background: none; color: var(--ink-2); font: inherit; font-size: 13px; padding: 6px 14px; border-radius: 999px; cursor: pointer; }
+.seg-btn.on { background: var(--raised); color: var(--ink); font-weight: 650; box-shadow: 0 0 0 1px var(--ring); }
+.alloc { display: grid; grid-template-columns: 124px 1fr; gap: 14px; align-items: center; }
+@media (max-width: 340px) { .alloc { grid-template-columns: 1fr; } .donut { max-width: 180px; margin: 0 auto; } }
+.alloc-row .sw { margin-top: 3px; }
+.donut { width: 100%; height: auto; display: block; overflow: visible; }
+.donut path { cursor: pointer; transition: opacity .15s; }
+.donut-k { font-size: 9px; fill: var(--ink-2); text-anchor: middle; }
+.donut-v { font-size: 12px; font-weight: 700; fill: var(--ink); text-anchor: middle; font-variant-numeric: tabular-nums; }
+.alloc-legend { display: grid; gap: 2px; min-width: 0; }
+.alloc-row { display: grid; grid-template-columns: 12px 1fr auto; gap: 0 8px; align-items: start; font-size: 13px; padding: 5px 6px; border-radius: 8px; cursor: pointer; }
+.alloc-row.on { background: var(--field); }
+.alloc-name { min-width: 0; overflow-wrap: anywhere; line-height: 1.3; }
+.alloc-name .s { display: block; font-size: 11px; color: var(--muted); }
+.alloc-pct { font-weight: 650; font-variant-numeric: tabular-nums; text-align: right; }
+.alloc-val { grid-column: 2 / 4; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .toast { position: fixed; left: 50%; bottom: calc(80px + env(safe-area-inset-bottom)); transform: translateX(-50%);
   background: var(--ink); color: var(--page); padding: 10px 16px; border-radius: 999px; font-size: 14px; z-index: 30;
   opacity: 0; transition: opacity .2s; pointer-events: none; max-width: calc(100% - 32px); text-align: center; }
@@ -191,7 +211,7 @@ footer.note { color: var(--muted); font-size: 12px; margin-top: 16px; }
 <div class="sheet-back" id="sheetBack"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"></div>
 <div class="toast" id="toast" role="status"></div>
-<script src="core.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="core.js?v=7"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>
