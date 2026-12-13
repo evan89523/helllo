@@ -197,10 +197,10 @@ footer{max-width:1240px;margin:0 auto;padding:10px 16px 40px;color:var(--mute);f
 /* ---------- presets ---------- */
 const SRC='音符取自 MAESTRO 資料集裡兩場 Sonetto 104 演奏的 MIDI（2008、2009 年國際鋼琴大賽），兩場對照後整理。分手和節奏是依演奏推斷的，練之前請對照樂譜確認。';
 const PRESETS=[
- {name:'裝飾奏 A：上行六度雙音',cad:1,bpm:60,orig:200,short:'六度雙音（每組開頭偶有七度）一路往上爬三個八度，每組三個、沿著減七和弦往上移。',
-  note:'裝飾奏 A：上行六度雙音（兩場錄音約 2:30）。'+SRC+' 兩手分工是「自動分配兩手」算出來的：左手彈低音區的前兩組，右手接著往上爬。原速大約 bpm 200。',
-  R:'r*0.5 | r*0.75 F#4+D#5*0.25 E4+C#5*0.25 C#4+A#4*0.25 | G#4+F#5*0.25 G4+E5*0.25 E4+C#5*0.25 | B4+G#5*0.25 A#4+G5*0.25 G4+E5*0.25 | D#5+B5*0.25 C#5+A#5*0.25 A#4+G5*0.25 | F#5+D#6*0.25 E5+C#6*0.25 C#5+A#5*0.25 | G#5+F#6*0.25 G5+E6*0.25 E5+C#6*0.25 | B5+G#6*0.25 A#5+G6*0.25 G5+E6*0.25 | D#6+B6*0.25 C#6+A#6*0.25 A#5+G6*0.25 | F#6+D#7*0.25 E6+C#7*0.25 C#6+A#6',
-  L:'A#3+G4*0.25 G3+E4*0.25 | D#4+B4*0.25 C#4+A#4*0.25 A#3+G4*0.25 | r*0.75 | r*0.75 | r*0.75 | r*0.75 | r*0.75 | r*0.75 | r*0.75 | r*0.75'},
+ {name:'裝飾奏 A：上行六度雙音',cad:1,bpm:60,orig:200,short:'六度（每組開頭偶有七度）由兩手合作：左手下面的音、右手上面的音，一起爬三個八度。',
+  note:'裝飾奏 A：上行六度雙音（兩場錄音約 2:30）。'+SRC+' 兩手分工：每個六度都是兩手合作，下面的音左手、上面的音右手，兩手隔著六度一起往上爬。原速大約 bpm 200。',
+  R:'G4*0.25 E4*0.25 | B4*0.25 A#4*0.25 G4*0.25 | D#5*0.25 C#5*0.25 A#4*0.25 | F#5*0.25 E5*0.25 C#5*0.25 | G#5*0.25 G5*0.25 E5*0.25 | B5*0.25 A#5*0.25 G5*0.25 | D#6*0.25 C#6*0.25 A#5*0.25 | F#6*0.25 E6*0.25 C#6*0.25 | G#6*0.25 G6*0.25 E6*0.25 | B6*0.25 A#6*0.25 G6*0.25 | D#7*0.25 C#7*0.25 A#6*1',
+  L:'A#3*0.25 G3*0.25 | D#4*0.25 C#4*0.25 A#3*0.25 | F#4*0.25 E4*0.25 C#4*0.25 | G#4*0.25 G4*0.25 E4*0.25 | B4*0.25 A#4*0.25 G4*0.25 | D#5*0.25 C#5*0.25 A#4*0.25 | F#5*0.25 E5*0.25 C#5*0.25 | G#5*0.25 G5*0.25 E5*0.25 | B5*0.25 A#5*0.25 G5*0.25 | D#6*0.25 C#6*0.25 A#5*0.25 | F#6*0.25 E6*0.25 C#6*1'},
  {name:'裝飾奏 B：三個八度的琶音',cad:1,bpm:60,orig:160,short:'升 c 小調琶音衝上 E7，再用半音倚音一對一對滑下來。',
   note:'裝飾奏 B：琶音上行＋半音倚音下行（約 2:50）。'+SRC+' 原速大約 bpm 160。',
   R:'C#4*0.5 F#4*0.5 E4*0.5 D#4*0.5 E4*0.5 G#4*0.5 | C#5*0.25 D#5*0.25 E5*0.25 G#5*0.25 C#6*0.25 D#6*0.25 E6*0.25 G#6*0.25 C#7*0.25 D#7*0.25 E7*0.25 | C7*0.25 C#7*0.25 G6*0.25 G#6*0.25 D#6*0.25 E6*0.25 C6*0.25 C#6*0.25 G5*0.25 G#5*0.25 D#5*0.25 E5*0.25 C5*0.25 C#5*0.25 G4*0.25 G#4*0.25 | C#5*0.25 E5*0.25 G#5*0.25 C#6*1',
@@ -412,10 +412,16 @@ function groupCost(evs,hand,prev){
 }
 function autoSplit(R,L){
   const groups=mergeHands(R,L);
-  const OPT=['O','R','L'];
+  const OPT=['O','R','L','S'];
   const assign=(g,o)=>{
     const r=[],l=[];
-    for(const e of g.ev){const h=o==='O'?e.src:o;(h==='R'?r:l).push({...e,lock:o==='O'?e.lock:null})}
+    for(const e of g.ev){
+      if(o==='S'&&e.notes.length>1){ // split the chord: lower notes left hand, upper notes right hand
+        const k=Math.floor(e.notes.length/2);
+        l.push({...e,notes:e.notes.slice(0,k),lock:null});r.push({...e,notes:e.notes.slice(k),lock:null});continue;
+      }
+      const h=o==='O'||o==='S'?e.src:o;(h==='R'?r:l).push({...e,lock:o==='O'?e.lock:null});
+    }
     return {r:normalizeHand(r),l:normalizeHand(l)};
   };
   let layer=OPT.map(o=>({cost:0,last:{R:null,L:null},path:[]}));
@@ -516,8 +522,8 @@ $('split').onclick=()=>{
   if(!R.length&&!L.length)return;
   const sp=autoSplit(R,L);
   $('inR').value=serialize(sp.R,sp.groups);$('inL').value=serialize(sp.L,sp.groups);
-  const n={O:0,R:0,L:0};sp.path.forEach(o=>n[o]++);
-  $('splitNote').textContent=`已重新分配：${sp.path.length} 段裡，${n.O} 段照原本、${n.R} 段全給右手、${n.L} 段全給左手（${sp.path.map(o=>({O:'原',R:'右',L:'左'})[o]).join(' ')}）。這是模型的建議，不一定是樂譜上的分法。`;
+  const n={O:0,R:0,L:0,S:0};sp.path.forEach(o=>n[o]++);
+  $('splitNote').textContent=`已重新分配：${sp.path.length} 段裡，${n.O} 段照原本、${n.R} 段全給右手、${n.L} 段全給左手、${n.S} 段把和弦拆給兩手（${sp.path.map(o=>({O:'原',R:'右',L:'左',S:'拆'})[o]).join(' ')}）。這是模型的建議，不一定是樂譜上的分法。`;
   analyze();
 };
 $('go').onclick=()=>{analyze();ensureAudio();S.playing=true;$('play').textContent='❚❚ 暫停'};
