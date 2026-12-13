@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>佩脫拉克十四行詩 3D 指法模型</title>
+<meta name="claude:search" content="一個互動 3D 鋼琴指法模型：輸入左右手的音符，頁面會用動態規劃算出較順的指法，並以 3D 鍵盤和手指動畫播放。可以比較自己的指法和建議指法的難度、找出最卡的轉換。適合練習李斯特等高難度鋼琴曲的經過句、八度與分解和弦。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600;900&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#2b0b16;--bg2:#3d1020;--panel:#4a1427;--ink:#f6eee2;--mute:#d8c3b4;--line:#6e2a40;--acc:#4fe0c8;
+--f1:#ff6b6b;--f2:#ffa94d;--f3:#ffe066;--f4:#69db7c;--f5:#5cb8ff}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Noto Serif TC",serif;line-height:1.1;margin:0}
+h1{font-size:clamp(28px,5vw,46px);font-weight:900}
+h2{font-size:clamp(22px,3vw,30px);margin-bottom:12px}
+header,section,.bar{max-width:1240px;margin:0 auto;padding:0 16px}
+header{padding-top:22px;padding-bottom:14px}
+header p{margin:8px 0 0;color:var(--mute);max-width:70ch}
+#stage{position:relative;height:min(58vh,560px);min-height:320px;background:radial-gradient(ellipse at 50% 20%,#5a1a30,#1a0610 75%);border-block:1px solid var(--line)}
+#c{display:block;width:100%;height:100%;touch-action:none}
+#load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute)}
+#hud{position:absolute;left:12px;top:10px;font-size:14px;background:#1a0610cc;padding:6px 10px;border-radius:8px;pointer-events:none}
+#hud b{color:var(--acc)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-top:12px;padding-bottom:12px}
+button,select,input,textarea{font:inherit;color:var(--ink)}
+button,select{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
+button:hover{border-color:var(--acc)}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.on{background:var(--acc);color:#10201d;border-color:var(--acc);font-weight:700}
+#play{min-width:96px;font-weight:700}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;border-radius:0}
+label.sp{display:flex;align-items:center;gap:8px;color:var(--mute);font-size:15px}
+input[type=range]{accent-color:var(--acc);width:120px}
+.legend{display:flex;gap:10px;flex-wrap:wrap;font-size:14px;color:var(--mute);margin-left:auto}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+section{padding-top:22px;padding-bottom:22px}
+.tl{margin-bottom:14px}
+.tl h3{margin:0 0 6px;font-size:15px;color:var(--mute);font-weight:500}
+.row{display:flex;gap:4px;overflow-x:auto;padding-bottom:6px;scrollbar-width:thin}
+.cell{flex:none;min-width:52px;padding-inline:6px!important;border-radius:8px;background:var(--bg2);border:2px solid transparent;border-bottom-width:5px;text-align:center;padding:4px 0;cursor:pointer;color:var(--ink)}
+.cell b{display:block;font-size:20px;line-height:1.2}
+.cell small{font-size:13px;color:var(--mute);white-space:nowrap}
+.cell.cur{border-color:var(--ink);background:var(--panel)}
+.d0{border-bottom-color:#3fa66b}.d1{border-bottom-color:#e8b93c}.d2{border-bottom-color:#ff4d6d}
+.cmp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+@media(max-width:760px){.cmp{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:16px}
+.meter{display:grid;grid-template-columns:7em minmax(0,1fr) 4em;gap:8px;align-items:center;margin:8px 0;font-size:15px}
+.meter div{height:14px;border-radius:7px;background:#ffffff14;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--acc)}
+.meter i.u{background:var(--f2)}
+ol.hard{margin:6px 0 0;padding-left:1.3em}
+ol.hard li{margin:6px 0;cursor:pointer}
+ol.hard li:hover{color:var(--acc)}
+.ed{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+@media(max-width:760px){.ed{grid-template-columns:minmax(0,1fr)}}
+textarea{width:100%;min-height:120px;background:#1a0610;border:1px solid var(--line);border-radius:10px;padding:10px;font:15px/1.5 ui-monospace,Consolas,monospace;resize:vertical}
+.ed label{display:block;font-weight:700;margin-bottom:6px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
+#err{color:#ff8fa3;font-size:15px}
+.note{font-size:14px;color:var(--mute)}
+code{background:#ffffff14;padding:1px 6px;border-radius:5px;overflow-wrap:anywhere}
+.tips{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px}
+.tips h3{margin:0 0 6px;font-size:17px;color:var(--acc)}
+.tips p{margin:0;color:var(--mute);font-size:15px}
+footer{max-width:1240px;margin:0 auto;padding:10px 16px 40px;color:var(--mute);font-size:14px}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>佩脫拉克十四行詩・3D 指法模型</h1>
+  <p>輸入左右手的音符，模型會算出比較順的指法，用 3D 鍵盤一個音一個音彈給你看，也會標出最卡的轉換，和你自己的指法比一比。</p>
+</header>
+
+<div id="stage">
+  <canvas id="c" aria-label="3D 鋼琴鍵盤與手指動畫"></canvas>
+  <div id="load">正在載入 3D 引擎…</div>
+  <div id="hud"></div>
+</div>
+
+<div class="bar">
+  <button id="play" type="button">▶ 播放</button>
+  <button id="prev" type="button" aria-label="上一步">⏮</button>
+  <button id="next" type="button" aria-label="下一步">⏭</button>
+  <button id="loop" type="button" class="on">循環</button>
+  <label class="sp">速度 <input id="bpm" type="range" min="15" max="160" value="50"> <span id="bpmv">50</span></label>
+  <div class="seg" role="group" aria-label="指法來源">
+    <button id="mSug" type="button" class="on">建議指法</button>
+    <button id="mMine" type="button">我的指法</button>
+  </div>
+  <div class="seg" role="group" aria-label="視角">
+    <button id="vFollow" type="button" class="on">跟隨</button>
+    <button id="vTop" type="button">俯視</button>
+    <button id="vSide" type="button">側面</button>
+  </div>
+  <button id="snd" type="button" class="on">聲音</button>
+  <div class="legend"><span><i style="background:var(--f1)"></i>1 拇指</span><span><i style="background:var(--f2)"></i>2</span><span><i style="background:var(--f3)"></i>3</span><span><i style="background:var(--f4)"></i>4</span><span><i style="background:var(--f5)"></i>5</span></div>
+</div>
+
+<section>
+  <div class="tl"><h3>右手</h3><div class="row" id="rowR"></div></div>
+  <div class="tl"><h3>左手</h3><div class="row" id="rowL"></div></div>
+  <p class="note">底線顏色＝這一步的難度（綠：順、黃：要注意、紅：卡）。點任何一格就會跳到那裡。</p>
+</section>
+
+<section>
+  <div class="cmp">
+    <div class="card">
+      <h2>難度比較</h2>
+      <div id="meters"></div>
+      <p class="note" id="cmpNote"></p>
+    </div>
+    <div class="card">
+      <h2>最卡的地方</h2>
+      <ol class="hard" id="hard"></ol>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>輸入樂段</h2>
+  <div class="acts" style="margin:0 0 12px">
+    <label for="preset" style="font-weight:700">範例：</label>
+    <select id="preset"></select>
+  </div>
+  <p class="note" id="presetNote"></p>
+  <div class="ed">
+    <div><label for="inR">右手</label><textarea id="inR" spellcheck="false"></textarea></div>
+    <div><label for="inL">左手</label><textarea id="inL" spellcheck="false"></textarea></div>
+  </div>
+  <div class="acts">
+    <button id="go" type="button" class="on">分析並播放</button>
+    <span class="sp note">輸入目標：</span>
+    <div class="seg" role="group" aria-label="點琴鍵輸入到哪一手">
+      <button id="tgR" type="button" class="on">右手</button>
+      <button id="tgL" type="button">左手</button>
+    </div>
+    <span class="note">（點 3D 琴鍵會把音加到這一手）</span>
+    <span id="err" role="alert"></span>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <p style="margin:0 0 8px"><b>寫法</b>　用空白分隔每一步：</p>
+    <p class="note" style="margin:0">
+      <code>E4</code> 單音（中央 C＝C4）　<code>F#4</code> <code>Bb3</code> 升降記號
+      <code>E4+G#4+B4</code> 和弦　<code>E4/3</code> 指定用 3 指　<code>E4+E5/15</code> 和弦指定 1、5 指（由低到高）
+      <code>E4*2</code> 長度兩拍（預設 1 拍，<code>*0.5</code> 八分音符）　<code>r</code> 或 <code>r*2</code> 休止
+      <code>|</code> 小節線（只是方便看，會被忽略）。
+    </p>
+    <p class="note" style="margin:8px 0 0">有寫 <code>/數字</code> 的音就是「我的指法」；沒寫的地方模型會自己補。左右手各自照拍子對齊。</p>
+  </div>
+</section>
+
+<section>
+  <h2>彈佩脫拉克的幾個指法原則</h2>
+  <div class="tips">
+    <div class="card"><h3>先分手，再重分配</h3><p>李斯特常把一串音拆給兩手輪流彈。右手太擠的音，看看左手是不是空著，可以接過去。在這裡把音搬到另一手的輸入框，就能直接比難度分數。</p></div>
+    <div class="card"><h3>八度旋律：黑鍵用 4</h3><p>連續八度時，白鍵用 1-5、黑鍵用 1-4，上方聲部比較能連起來。手小的話全用 1-5，靠手腕帶，不要硬撐。</p></div>
+    <div class="card"><h3>拇指不要落在黑鍵上</h3><p>拇指穿過去的時候盡量落白鍵。如果譜面逼你用拇指彈黑鍵，手要往琴鍵裡面推一點，模型也會把它算成較難。</p></div>
+    <div class="card"><h3>寬距和弦：用轉的</h3><p>左手十度的分解和弦，不要張開手掌硬抓，用手腕一路轉過去。紅色的「伸展超出舒適範圍」就是在提醒這種地方。</p></div>
+    <div class="card"><h3>快速半音階：1-3 循環</h3><p>最常見的是拇指彈白鍵、3 指彈黑鍵，兩個白鍵相連（E-F、B-C）改用 1-2。模型有時會排出 1-2-3 混合的分組，速度很快時也有人這樣彈。選一套，整串照同一個規則，手才記得住。</p></div>
+    <div class="card"><h3>模型只是起點</h3><p>它不知道你的手多大，也不知道你要的音色和分句。分數低不代表一定最好，拿它當比較的工具，最後還是要自己慢慢彈、確認。</p></div>
+  </div>
+</section>
+
+<footer>指法成本參考 Parncutt 等人（1997）的鋼琴指法模型，簡化後用動態規劃找總成本最低的指法。範例都是技巧型態練習，不是樂譜原文；請照你手上的樂譜輸入要練的小節。</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+/* ---------- presets ---------- */
+const PRESETS=[
+ {name:'E 大調音階（兩個八度）',note:'技巧型態練習（不是樂譜原文）。第 104 號是 E 大調，先把這個調的跨指練穩。',
+  R:'E4*0.5 F#4*0.5 G#4*0.5 A4*0.5 B4*0.5 C#5*0.5 D#5*0.5 E5*0.5 | F#5*0.5 G#5*0.5 A5*0.5 B5*0.5 C#6*0.5 D#6*0.5 E6 | D#6*0.5 C#6*0.5 B5*0.5 A5*0.5 G#5*0.5 F#5*0.5 E5*0.5 D#5*0.5 | C#5*0.5 B4*0.5 A4*0.5 G#4*0.5 F#4*0.5 E4*1.5',
+  L:'E3*0.5 F#3*0.5 G#3*0.5 A3*0.5 B3*0.5 C#4*0.5 D#4*0.5 E4*0.5 | F#4*0.5 G#4*0.5 A4*0.5 B4*0.5 C#5*0.5 D#5*0.5 E5 | D#5*0.5 C#5*0.5 B4*0.5 A4*0.5 G#4*0.5 F#4*0.5 E4*0.5 D#4*0.5 | C#4*0.5 B3*0.5 A3*0.5 G#3*0.5 F#3*0.5 E3*1.5'},
+ {name:'半音階快速下行（裝飾奏型）',note:'技巧型態練習（不是樂譜原文）。模擬裝飾奏裡一口氣衝下來的半音階。',
+  R:'E6*0.25 D#6*0.25 D6*0.25 C#6*0.25 C6*0.25 B5*0.25 A#5*0.25 A5*0.25 G#5*0.25 G5*0.25 F#5*0.25 F5*0.25 E5*0.25 D#5*0.25 D5*0.25 C#5*0.25 C5*0.25 B4*0.25 A#4*0.25 A4*0.25 G#4*0.25 G4*0.25 F#4*0.25 F4*0.25 E4*2',
+  L:'r*4 E2+B2+E3*4'},
+ {name:'左手寬距分解和弦（十度型）',note:'技巧型態練習（不是樂譜原文）。左手跨十度以上的伴奏，右手唱長音旋律。',
+  R:'G#5*3 E5*3 C#5*3 D#5*3',
+  L:'E2*0.5 B2*0.5 E3*0.5 G#3*0.5 E3*0.5 B2*0.5 | C#2*0.5 G#2*0.5 C#3*0.5 E3*0.5 C#3*0.5 G#2*0.5 | A1*0.5 E2*0.5 A2*0.5 C#3*0.5 A2*0.5 E2*0.5 | B1*0.5 F#2*0.5 B2*0.5 D#3*0.5 B2*0.5 F#2*0.5'},
+ {name:'八度旋律（黑白鍵混合）',note:'技巧型態練習（不是樂譜原文）。看看模型什麼時候改用 4 指彈黑鍵八度。',
+  R:'E4+E5 F#4+F#5 G#4+G#5 A4+A5 B4+B5*2 C#5+C#6 B4+B5 G#4+G#5 E4+E5*2',
+  L:'E2+E3*2 B1+B2*2 C#2+C#3*2 B1+B2*2 E2+E3*2'},
+ {name:'內聲部旋律＋外圍和弦',note:'技巧型態練習（不是樂譜原文）。右手同時彈和弦又要讓上方聲部連起來。',
+  R:'G#4+B4+E5 A4+C#5+E5 B4+D#5+F#5 B4+E5+G#5*2 A4+C#5+F#5 G#4+B4+E5 F#4+A4+D#5 G#4+B4+E5*2',
+  L:'E3*0.5 B3*0.5 E3*0.5 B3*0.5 A2*0.5 E3*0.5 B2*0.5 F#3*0.5 E2*0.5 B2*0.5 G#3 A2*0.5 E3*0.5 E2*0.5 B2*0.5 B1*0.5 F#2*0.5 E2*2'},
+ {name:'空白（自己輸入）',note:'照樂譜把你卡住的小節打進來，要固定的指法就加 /數字。',R:'',L:''}
+];
+
+/* ---------- note parsing ---------- */
+const PC={c:0,d:2,e:4,f:5,g:7,a:9,b:11};
+const NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const isBlack=m=>[1,3,6,8,10].includes(((m%12)+12)%12);
+const nm=m=>NAMES[m%12]+(Math.floor(m/12)-1);
+function parseNote(s){
+  const r=/^([A-Ga-g])(##|bb|#|b|x)?(-?\d)$/.exec(s);
+  if(!r) return null;
+  let acc={'#':1,'##':2,x:2,b:-1,bb:-2}[r[2]]||0;
+  const m=12*(+r[3]+1)+PC[r[1].toLowerCase()]+acc;
+  return m>=21&&m<=108?m:null;
+}
+function parseHand(txt,hand){
+  const ev=[];let t=0;
+  for(const tok of txt.replace(/\|/g,' ').split(/\s+/).filter(Boolean)){
+    const r=/^([^/*]+)(?:\/(\d+))?(?:\*(\d*\.?\d+))?$/.exec(tok);
+    if(!r) throw `看不懂「${tok}」`;
+    const dur=r[3]?+r[3]:1;
+    if(!(dur>0)) throw `「${tok}」的長度要大於 0`;
+    if(/^r$/i.test(r[1])){t+=dur;ev.push({rest:true,t,dur});continue}
+    const notes=r[1].split('+').map(s=>{const m=parseNote(s);if(m==null)throw `「${s}」不是鋼琴上的音（寫法像 C4、F#5、Bb3）`;return m});
+    const uniq=[...new Set(notes)].sort((a,b)=>a-b);
+    if(uniq.length>5) throw `「${tok}」超過 5 個音，一隻手彈不到`;
+    let lock=null;
+    if(r[2]){
+      lock=[...r[2]].map(Number);
+      if(lock.length!==uniq.length) throw `「${tok}」有 ${uniq.length} 個音，但寫了 ${lock.length} 個指法`;
+      if(lock.some(f=>f<1||f>5)) throw `「${tok}」指法只能是 1 到 5`;
+      if(new Set(lock).size!==lock.length) throw `「${tok}」同一根手指不能彈兩個音`;
+    }
+    ev.push({notes:uniq,lock,t,dur,hand});t+=dur;
+  }
+  // mark rests as gaps
+  const out=[];let gap=false;
+  for(const e of ev){if(e.rest){gap=true;continue}e.gap=gap;gap=false;out.push(e)}
+  return out;
+}
+
+/* ---------- fingering cost model (Parncutt-style, simplified) ---------- */
+// [minPrac,minComf,minRel,maxRel,maxComf,maxPrac] in semitones, finger a<b, right hand
+const T={'12':[-5,-3,1,5,8,10],'13':[-4,-2,3,7,10,12],'14':[-3,-1,5,9,12,14],'15':[-1,1,7,10,13,15],
+ '23':[1,1,1,2,3,5],'24':[1,1,3,4,5,7],'25':[2,2,5,6,8,10],'34':[1,1,1,2,2,4],'35':[1,1,3,4,5,7],'45':[1,1,1,2,3,5]};
+// p = mirrored pitch (LH negated), b = isBlack of original
+function pair(f1,p1,b1,f2,p2,b2,chord,multi){
+  if(f1===f2){
+    if(p1===p2) return [0];
+    if(chord) return [99];
+    const d=Math.abs(p2-p1);
+    if(multi) return [1.5+d*0.2,'和弦換位置，要整隻手移過去'];
+    return [f1===1?(8+d*0.3)*0.8:10+d*0.3,f1===1?'拇指換位置（跳過去）':'同一根手指連彈兩個不同的音，會斷掉'];
+  }
+  let a,b,d,ba,bb;
+  if(f1<f2){a=f1;b=f2;d=p2-p1;ba=b1;bb=b2}else{a=f2;b=f1;d=p1-p2;ba=b2;bb=b1}
+  if(multi&&a>=3&&d<0&&d>=-2) return [1.2,`${a}、${b} 指交叉（八度連奏的上方聲部）`];
+  const r=T[''+a+b];let c=0,why;
+  const span=Math.abs(d);
+  if(d<r[0]||d>r[5]){
+    const over=d<r[0]?r[0]-d:d-r[5];
+    return [30+over*6,`${a}-${b} 指${d<0?'交叉':'張開'} ${span} 個半音，超出可以彈的範圍`];
+  }
+  if(d<r[1]){c+=2*(r[1]-d);why=d<0&&a===1?`拇指和 ${b} 指交叉穿指，距離 ${span} 個半音`:`${a}-${b} 指擠在一起（${span} 個半音）`}
+  if(d>r[4]){c+=2*(d-r[4]);why=`${a}-${b} 指張開 ${span} 個半音，超出舒適範圍`}
+  if(d<r[2]) c+=(a===1?1:2)*(r[2]-d);
+  if(d>r[3]) c+=(a===1?1:2)*(d-r[3]);
+  if(chord) c*=0.6;
+  if(d<0&&a===1&&!chord){ // thumb passing under / finger crossing over
+    if(ba&&!bb){c+=3;why=why||`拇指在黑鍵上穿指（${b}↔1）`}
+    else c+=ba===bb?1:0.5;
+  }
+  return [c,why];
+}
+function noteCost(f,b,prevB,nextB,oct){
+  let c=0,why;
+  if(f>=4) c+=0.6;
+  if(f===1&&b&&oct){c+=0.3}
+  else if(f===1&&b){c+=1.5;if(prevB===false||nextB===false)c+=1;why='拇指彈黑鍵'}
+  if(f===5&&b&&prevB!==true&&nextB!==true) c+=1;
+  return [c,why];
+}
+function combos(n){const out=[];const rec=(s,acc)=>{if(acc.length===n){out.push(acc.slice());return}for(let f=s;f<=5;f++){acc.push(f);rec(f+1,acc);acc.pop()}};rec(1,[]);return out}
+const COMBOS=[null,1,2,3,4,5].map((_,n)=>n?combos(n):[]);
+
+function solve(events,hand,useLock){
+  const sgn=hand==='R'?1:-1;
+  // in mirrored space notes are ascending: for LH reverse order
+  const E=events.map(e=>{
+    const orig=hand==='R'?e.notes.slice():e.notes.slice().reverse();
+    let lock=null;
+    if(useLock&&e.lock){lock=hand==='R'?e.lock.slice():e.lock.slice().reverse()}
+    return {orig,p:orig.map(m=>m*sgn),b:orig.map(isBlack),lock,gap:e.gap};
+  });
+  const n=E.length;if(!n) return {fing:[],cost:[],why:[],total:0};
+  const states=E.map(e=>{
+    let cs=COMBOS[e.p.length];
+    if(e.lock){const L=e.lock;cs=cs.filter(c=>c.every((f,i)=>f===L[i]));if(!cs.length)cs=[L]}
+    return cs;
+  });
+  const local=(i,s)=>{
+    const e=E[i];let c=0,why;
+    const pb=i>0?E[i-1].b[0]:undefined,nb=i<n-1?E[i+1].b[0]:undefined;
+    const oct=s.length>1&&Math.abs(e.p[e.p.length-1]-e.p[0])>=11;
+    s.forEach((f,k)=>{const [x,w]=noteCost(f,e.b[k],pb,nb,oct);c+=x;if(w&&!why)why=w});
+    for(let k=1;k<s.length;k++){const [x,w]=pair(s[k-1],e.p[k-1],e.b[k-1],s[k],e.p[k],e.b[k],true);c+=x;if(w&&x>1.5&&!why)why='和弦內：'+w}
+    if(s.length>1){ // octave-type chords: 4 on black, 5 on white keeps the top voice legato
+      const L=s.length-1,tf=s[L],tb=e.b[L],span=Math.abs(e.p[L]-e.p[0]);
+      if(span>=11&&tf===5&&tb){c+=1.2;why=why||'八度上方用 5 指彈黑鍵，可以改 4 指'}
+      if(span>=11&&tf===4&&!tb)c+=1.2;
+    }
+    return [c,why];
+  };
+  const trans=(i,s0,s1)=>{
+    const a=E[i-1],b=E[i];let c=0,cnt=0,why,wc=0;
+    const multi=s0.length>1||s1.length>1;
+    // compare lowest with lowest and highest with highest (the outer voices)
+    const pr=multi?[[0,0],[s0.length-1,s1.length-1]]:[[0,0]];
+    for(const [x,y] of pr){
+      const [v,w]=pair(s0[x],a.p[x],a.b[x],s1[y],b.p[y],b.b[y],false,multi);
+      c+=v;cnt++;if(w&&v>wc){wc=v;why=w}
+    }
+    c/=cnt;
+    // same finger reused on a different key across a chord change
+    if(b.gap) c*=0.25;
+    return [c,why];
+  };
+  const D=[],P=[];
+  D[0]=states[0].map(s=>local(0,s)[0]);P[0]=states[0].map(()=>-1);
+  for(let i=1;i<n;i++){
+    D[i]=[];P[i]=[];
+    states[i].forEach((s,j)=>{
+      const lc=local(i,s)[0];let best=1e9,bk=0;
+      states[i-1].forEach((t,k)=>{const v=D[i-1][k]+trans(i,t,s)[0];if(v<best){best=v;bk=k}});
+      D[i][j]=best+lc;P[i][j]=bk;
+    });
+  }
+  let j=D[n-1].indexOf(Math.min(...D[n-1]));
+  const pick=[];
+  for(let i=n-1;i>=0;i--){pick[i]=states[i][j];j=P[i][j]}
+  const cost=[],why=[];let total=0;
+  for(let i=0;i<n;i++){
+    const [lc,lw]=local(i,pick[i]);let tc=0,tw;
+    if(i>0)[tc,tw]=trans(i,pick[i-1],pick[i]);
+    cost[i]=lc+tc;why[i]=(tc>=lc?tw||lw:lw||tw)||'';total+=cost[i];
+  }
+  // map back to original ascending order
+  const fing=pick.map(s=>hand==='R'?s.slice():s.slice().reverse());
+  return {fing,cost,why,total};
+}
+
+/* ---------- state ---------- */
+const $=id=>document.getElementById(id);
+const S={R:[],L:[],sug:{},mine:{},mode:'sug',t:0,playing:false,bpm:50,loop:true,end:1,view:'follow',sound:true,target:'R',hasLock:false};
+const sel=$('preset');
+sel.innerHTML=PRESETS.map((p,i)=>`<option value="${i}">${p.name}</option>`).join('');
+function loadPreset(i){const p=PRESETS[i];$('inR').value=p.R;$('inL').value=p.L;$('presetNote').textContent=p.note}
+sel.onchange=()=>{loadPreset(+sel.value);analyze()};
+try{const saved=JSON.parse(localStorage.getItem('petrarca-fing')||'null');if(saved){$('inR').value=saved.R;$('inL').value=saved.L;sel.value=saved.p??0;$('presetNote').textContent=PRESETS[+sel.value]?.note||''}else loadPreset(0)}catch(e){loadPreset(0)}
+
+const lvl=c=>c<2.5?0:c<6?1:2;
+function analyze(){
+  $('err').textContent='';
+  let R,L;
+  try{R=parseHand($('inR').value,'R');L=parseHand($('inL').value,'L')}catch(e){$('err').textContent=e;return}
+  if(!R.length&&!L.length){$('err').textContent='兩手都是空的，先輸入一些音吧';return}
+  try{localStorage.setItem('petrarca-fing',JSON.stringify({R:$('inR').value,L:$('inL').value,p:sel.value}))}catch(e){}
+  S.R=R;S.L=L;
+  S.sug={R:solve(R,'R',false),L:solve(L,'L',false)};
+  S.mine={R:solve(R,'R',true),L:solve(L,'L',true)};
+  S.hasLock=[...R,...L].some(e=>e.lock);
+  const endOf=a=>a.length?a[a.length-1].t+a[a.length-1].dur:0;
+  S.end=Math.max(endOf(R),endOf(L),0.5);
+  S.t=0;S.lastIdx={R:-1,L:-1};
+  renderAll();
+}
+function cur(){return S.mode==='mine'?S.mine:S.sug}
+function renderAll(){
+  for(const h of ['R','L']){
+    const res=cur()[h],row=$('row'+h);
+    row.innerHTML=S[h].length?S[h].map((e,i)=>{
+      const f=res.fing[i],locked=e.lock&&S.mode==='mine';
+      return `<button type="button" class="cell d${lvl(res.cost[i])}" data-h="${h}" data-i="${i}" title="${res.why[i]||''}"><b>${f.map(x=>`<span style="color:var(--f${x})">${x}</span>`).join('')}</b><small>${e.notes.map(nm).join(' ')}${locked?' ✎':''}</small></button>`;
+    }).join(''):'<span class="note">（沒有音）</span>';
+  }
+  // meters
+  const tot=r=>r.R.total+r.L.total,n=S.R.length+S.L.length||1;
+  const a=tot(S.sug)/n,b=tot(S.mine)/n,mx=Math.max(a,b,1);
+  $('meters').innerHTML=`<div class="meter"><b>建議指法</b><div><i style="width:${a/mx*100}%"></i></div><span>${a.toFixed(2)}</span></div>
+   <div class="meter"><b>我的指法</b><div><i class="u" style="width:${b/mx*100}%"></i></div><span>${b.toFixed(2)}</span></div>`;
+  $('cmpNote').textContent=!S.hasLock?'你還沒有指定指法，所以兩邊一樣。在音後面加 /數字（例如 E4/3）就能比較。':
+    b>a+0.05?`你的指法每個音平均多 ${(b-a).toFixed(2)} 分難度。切到「建議指法」看看差在哪。`:'你的指法和建議的一樣順，甚至更好。分數是每個音的平均難度，越低越順。';
+  // hardest
+  const list=[];
+  for(const h of ['R','L'])cur()[h].cost.forEach((c,i)=>list.push({h,i,c,w:cur()[h].why[i]}));
+  list.sort((x,y)=>y.c-x.c);
+  const top=list.filter(x=>x.c>=2.5).slice(0,5);
+  $('hard').innerHTML=top.length?top.map(x=>{const e=S[x.h][x.i];const f=cur()[x.h].fing[x.i].join('');
+    return `<li data-h="${x.h}" data-i="${x.i}"><b>${x.h==='R'?'右手':'左手'}第 ${x.i+1} 步</b>　${e.notes.map(nm).join('+')}（${f} 指）：${x.w||'跨度大、位置轉換多'}</li>`}).join(''):'<li>這段沒有特別卡的地方，很順。</li>';
+  frameUpdate(true);
+}
+function seek(h,i){const e=S[h][i];if(!e)return;S.t=e.t+0.0001;S.playing=false;$('play').textContent='▶ 播放';S.lastIdx={R:-2,L:-2};frameUpdate(true)}
+document.addEventListener('click',ev=>{const c=ev.target.closest('[data-h][data-i]');if(c)seek(c.dataset.h,+c.dataset.i)});
+
+/* ---------- controls ---------- */
+const tog=(ids,on)=>ids.forEach(id=>$(id).classList.toggle('on',id===on));
+$('go').onclick=()=>{analyze();ensureAudio();S.playing=true;$('play').textContent='❚❚ 暫停'};
+$('play').onclick=()=>{ensureAudio();S.playing=!S.playing;if(S.playing&&S.t>=S.end)S.t=0;$('play').textContent=S.playing?'❚❚ 暫停':'▶ 播放'};
+function boundaries(){return [...new Set([...S.R,...S.L].map(e=>+e.t.toFixed(4)))].sort((a,b)=>a-b)}
+$('next').onclick=()=>{const b=boundaries().find(x=>x>S.t+0.001);S.playing=false;$('play').textContent='▶ 播放';S.t=(b??0)+0.0001;S.lastIdx={R:-2,L:-2};frameUpdate(true)};
+$('prev').onclick=()=>{const bs=boundaries().filter(x=>x<S.t-0.01);S.playing=false;$('play').textContent='▶ 播放';S.t=(bs.length?bs[bs.length-1]:0)+0.0001;S.lastIdx={R:-2,L:-2};frameUpdate(true)};
+$('loop').onclick=()=>{S.loop=!S.loop;$('loop').classList.toggle('on',S.loop)};
+$('bpm').oninput=e=>{S.bpm=+e.target.value;$('bpmv').textContent=S.bpm};
+$('mSug').onclick=()=>{S.mode='sug';tog(['mSug','mMine'],'mSug');renderAll()};
+$('mMine').onclick=()=>{S.mode='mine';tog(['mSug','mMine'],'mMine');renderAll()};
+$('snd').onclick=()=>{S.sound=!S.sound;$('snd').classList.toggle('on',S.sound);if(S.sound)ensureAudio()};
+$('tgR').onclick=()=>{S.target='R';tog(['tgR','tgL'],'tgR')};
+$('tgL').onclick=()=>{S.target='L';tog(['tgR','tgL'],'tgL')};
+document.addEventListener('keydown',e=>{if(e.target.matches('textarea,input,select'))return;
+  if(e.key===' '){e.preventDefault();$('play').click()}else if(e.key==='ArrowRight')$('next').click();else if(e.key==='ArrowLeft')$('prev').click()});
+
+/* ---------- audio ---------- */
+let AC=null;
+function ensureAudio(){if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)()}catch(e){AC=null}}if(AC&&AC.state==='suspended')AC.resume().catch(()=>{})}
+function tone(m,vel=0.18){
+  if(!AC||!S.sound)return;
+  const t=AC.currentTime,f=440*2**((m-69)/12),g=AC.createGain();
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vel,t+0.006);g.gain.exponentialRampToValueAtTime(0.0008,t+1.6);
+  g.connect(AC.destination);
+  [[1,'triangle',1],[2,'sine',0.35],[3,'sine',0.12]].forEach(([k,type,a])=>{
+    const o=AC.createOscillator(),og=AC.createGain();o.type=type;o.frequency.value=f*k;og.gain.value=a;o.connect(og);og.connect(g);o.start(t);o.stop(t+1.7)});
+}
+
+/* ---------- 3D ---------- */
+let frameUpdate=()=>{};
+if(!window.THREE){$('load').textContent='3D 引擎載入失敗，請重新整理頁面。下方的指法表和難度分析仍然可以使用。'}
+else{
+$('load').remove();
+const canvas=$('c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;
+const scene=new THREE.Scene();
+scene.fog=new THREE.Fog(0x1a0610,40,110);
+const cam=new THREE.PerspectiveCamera(40,1,0.1,300);
+const ctl=new THREE.OrbitControls(cam,canvas);
+ctl.enableDamping=true;ctl.maxPolarAngle=Math.PI*0.49;ctl.minDistance=6;ctl.maxDistance=70;
+scene.add(new THREE.HemisphereLight(0xfff1e0,0x3a1020,0.75));
+const sun=new THREE.DirectionalLight(0xffffff,0.85);sun.position.set(10,30,18);sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-40,right:40,top:20,bottom:-20,far:80});
+scene.add(sun,sun.target);
+
+// keyboard geometry: white key width 1, centre x = white index
+const whiteIdx={};let wi=0;
+for(let m=21;m<=108;m++) if(!isBlack(m)) whiteIdx[m]=wi++;
+const keyX=m=>isBlack(m)?whiteIdx[m-1]+0.5:whiteIdx[m];
+const WTOP=0.5,BTOP=0.9;
+const keys={};
+const base=new THREE.Mesh(new THREE.BoxGeometry(wi+2,1.2,9),new THREE.MeshStandardMaterial({color:0x1b0a0f,roughness:0.5}));
+base.position.set((wi-1)/2,-0.62,-3.2);base.receiveShadow=true;scene.add(base);
+const back=new THREE.Mesh(new THREE.BoxGeometry(wi+2,1.6,0.8),new THREE.MeshStandardMaterial({color:0x2a0d16,roughness:0.4}));
+back.position.set((wi-1)/2,0.5,-7.1);scene.add(back);
+const wg=new THREE.BoxGeometry(0.94,0.5,6),bg=new THREE.BoxGeometry(0.56,0.5,3.8);
+for(let m=21;m<=108;m++){
+  const blk=isBlack(m);
+  const mat=new THREE.MeshStandardMaterial({color:blk?0x151214:0xf6efe3,roughness:blk?0.35:0.45,emissive:0x000000});
+  const k=new THREE.Mesh(blk?bg:wg,mat);
+  k.position.set(keyX(m),blk?BTOP-0.25:WTOP-0.25,blk?-4.2:-3);
+  k.castShadow=blk;k.receiveShadow=true;k.userData={m,blk,y0:k.position.y,down:0};
+  scene.add(k);keys[m]=k;
+}
+// C labels
+function textSprite(txt,color,size=64,bgc){
+  const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');
+  if(bgc){g.fillStyle=bgc;g.beginPath();g.arc(64,64,58,0,7);g.fill()}
+  g.fillStyle=color;g.font=`700 ${size}px "Noto Sans TC",sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText(txt,64,68);
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false,transparent:true}));
+  s.renderOrder=10;return s;
+}
+for(let m=24;m<=108;m+=12){const s=textSprite('C'+(m/12-1),'#6b4a52',44);s.scale.set(0.9,0.9,1);s.position.set(keyX(m),WTOP+0.02,-0.6);s.material.depthTest=true;scene.add(s)}
+
+// hands
+const FCOL=['','#ff6b6b','#ffa94d','#ffe066','#69db7c','#5cb8ff'].map(c=>c&&new THREE.Color(c));
+const skin=new THREE.MeshStandardMaterial({color:0xe9c4a8,roughness:0.6});
+const OFF=[0,0,1,2,3,4]; // natural spacing in white keys from thumb
+const TZW=[0,-0.6,-1.5,-1.9,-1.6,-1.1],TZB=[0,-2.6,-3.4,-3.7,-3.5,-3.1];
+const cylG=new THREE.CylinderGeometry(1,1,1,12);cylG.translate(0,0.5,0);
+function makeHand(h){
+  const grp=new THREE.Group();scene.add(grp);
+  const palm=new THREE.Mesh(new THREE.SphereGeometry(1,24,16),skin);palm.scale.set(2.5,0.55,1.7);palm.castShadow=true;grp.add(palm);
+  const f=[null];
+  for(let i=1;i<=5;i++){
+    const r=i===1?0.3:i===5?0.22:0.25;
+    const seg1=new THREE.Mesh(cylG,skin),seg2=new THREE.Mesh(cylG,skin);
+    [seg1,seg2].forEach(s=>{s.castShadow=true;grp.add(s)});
+    const j=new THREE.Mesh(new THREE.SphereGeometry(r,12,10),skin);grp.add(j);
+    const tip=new THREE.Mesh(new THREE.SphereGeometry(r*1.05,16,12),new THREE.MeshStandardMaterial({color:FCOL[i],roughness:0.4,emissive:FCOL[i],emissiveIntensity:0.15}));
+    tip.castShadow=true;grp.add(tip);
+    const lab=textSprite(String(i),'#1a0610',78,'#'+FCOL[i].getHexString());lab.scale.set(0.75,0.75,1);grp.add(lab);
+    f.push({r,seg1,seg2,j,tip,lab,pos:new THREE.Vector3(),tgt:new THREE.Vector3(),kn:new THREE.Vector3(),knT:new THREE.Vector3(),down:false});
+  }
+  const tag=textSprite(h==='R'?'右':'左','#f6eee2',64);tag.scale.set(1.2,1.2,1);grp.add(tag);
+  return {h,grp,palm,f,tag,anchor:null,anchorT:30,vis:0};
+}
+const H={R:makeHand('R'),L:makeHand('L')};
+H.R.anchorT=whiteIdx[64];H.L.anchorT=whiteIdx[52];
+const tmpV=new THREE.Vector3(),up=new THREE.Vector3(0,1,0);
+function placeSeg(m,a,b,r){tmpV.subVectors(b,a);const len=tmpV.length();m.position.copy(a);m.scale.set(r,len,r);m.quaternion.setFromUnitVectors(up,tmpV.normalize())}
+
+// compute target pose for a hand at time t
+function pose(h){
+  const hd=H[h],ev=S[h],res=cur()[h];
+  let idx=-1;for(let i=0;i<ev.length;i++){if(ev[i].t<=S.t+1e-6)idx=i;else break}
+  const dir=h==='R'?1:-1;
+  let assign={},pressed=false;
+  if(idx>=0){
+    const e=ev[idx];pressed=S.t<e.t+e.dur*0.92;
+    // if the hand is resting (event long finished), stay hovering over last notes
+    e.notes.forEach((m,k)=>assign[res.fing[idx][k]]=m);
+  }else if(ev.length){ev[0].notes.forEach((m,k)=>assign[res.fing[0][k]]=m)}
+  const fs=Object.keys(assign).map(Number);
+  if(fs.length){
+    let s=0;fs.forEach(f=>s+=keyX(assign[f])-dir*OFF[f]);
+    hd.anchorT=s/fs.length;
+  }
+  hd.vis=ev.length?1:0;
+  for(let i=1;i<=5;i++){
+    const F=hd.f[i];
+    const nat=hd.anchorT+dir*OFF[i]*1.05;
+    F.knT.set(hd.anchorT+dir*(i===1?-0.35:OFF[i]*0.95),i===1?1.55:2.25,i===1?1.7:0.9);
+    if(assign[i]!=null){
+      const m=assign[i],blk=isBlack(m);
+      F.down=pressed;
+      F.tgt.set(keyX(m),(blk?BTOP:WTOP)+F.r+(pressed?-0.12:0.75),blk?TZB[i]:TZW[i]);
+    }else{
+      F.down=false;
+      F.tgt.set(nat,WTOP+F.r+1.0,TZW[i]+0.2);
+    }
+  }
+  return idx;
+}
+const pressedKeys=new Map();
+function frameUpdate_(force){
+  pressedKeys.clear();
+  for(const h of ['R','L']){
+    const idx=pose(h),ev=S[h],res=cur()[h];
+    if(idx>=0){
+      const e=ev[idx];
+      if(S.t<e.t+e.dur*0.92) e.notes.forEach((m,k)=>pressedKeys.set(m,res.fing[idx][k]));
+      if(idx!==S.lastIdx[h]){
+        if(S.lastIdx[h]>-2||S.playing) e.notes.forEach(m=>tone(m));
+        S.lastIdx[h]=idx;
+        const row=$('row'+h);row.querySelectorAll('.cur').forEach(c=>c.classList.remove('cur'));
+        const c=row.children[idx];if(c){c.classList.add('cur');const L=c.offsetLeft-row.offsetLeft;if(L<row.scrollLeft||L+c.offsetWidth>row.scrollLeft+row.clientWidth)row.scrollLeft=L-row.clientWidth/3}
+      }
+    }else if(S.lastIdx[h]!==-1){S.lastIdx[h]=-1;$('row'+h).querySelectorAll('.cur').forEach(c=>c.classList.remove('cur'))}
+  }
+  // hud
+  const parts=[];
+  for(const h of ['R','L']){const ev=S[h];let idx=-1;ev.forEach((e,i)=>{if(e.t<=S.t+1e-6)idx=i});
+    if(idx>=0){const res=cur()[h];parts.push(`${h==='R'?'右':'左'}：${ev[idx].notes.map(nm).join('+')} <b>${res.fing[idx].join('')}</b>`)}}
+  $('hud').innerHTML=parts.join('　')||'按「播放」或點下方任一格';
+}
+frameUpdate=frameUpdate_;
+
+// view
+let follow=true;
+function setView(v){
+  S.view=v;tog(['vFollow','vTop','vSide'],{follow:'vFollow',top:'vTop',side:'vSide'}[v]);
+  const cx=(H.R.anchorT+H.L.anchorT)/2+1;
+  if(v==='top'){cam.position.set(cx,26,4);ctl.target.set(cx,0,-2.5)}
+  else if(v==='side'){cam.position.set(cx+18,7,8);ctl.target.set(cx,1,-2.5)}
+  else{cam.position.set(cx,19,13);ctl.target.set(cx,0,-2.2)}
+  follow=v==='follow';
+}
+$('vFollow').onclick=()=>setView('follow');$('vTop').onclick=()=>setView('top');$('vSide').onclick=()=>setView('side');
+
+// click a key to append note
+const ray=new THREE.Raycaster(),mv=new THREE.Vector2();let downAt=null;
+canvas.addEventListener('pointerdown',e=>{downAt=[e.clientX,e.clientY]});
+canvas.addEventListener('pointerup',e=>{
+  if(!downAt||Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>6)return;
+  const r=canvas.getBoundingClientRect();mv.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);
+  ray.setFromCamera(mv,cam);
+  const hit=ray.intersectObjects(Object.values(keys))[0];
+  if(!hit)return;
+  const m=hit.object.userData.m;ensureAudio();tone(m,0.22);
+  hit.object.userData.flash=1;
+  const ta=$(S.target==='R'?'inR':'inL');ta.value=(ta.value.trim()+' '+nm(m)).trim();
+});
+
+function resize(){const w=canvas.clientWidth,h=canvas.clientHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
+const ro=new ResizeObserver(resize);ro.observe(canvas);
+
+let last=performance.now(),camX=null;
+function loop(now){
+  const dt=Math.min(0.05,(now-last)/1000);last=now;
+  if(S.playing){
+    S.t+=dt*S.bpm/60;
+    if(S.t>=S.end+0.4){if(S.loop){S.t=0;S.lastIdx={R:-1,L:-1}}else{S.t=S.end;S.playing=false;$('play').textContent='▶ 播放'}}
+    frameUpdate(false);
+  }
+  const k=1-Math.exp(-dt*(S.playing?Math.max(10,S.bpm/4):9));
+  for(const h of ['R','L']){
+    const hd=H[h];hd.grp.visible=!!hd.vis;
+    if(hd.anchor==null)hd.anchor=hd.anchorT;
+    hd.anchor+=(hd.anchorT-hd.anchor)*k;
+    const dir=h==='R'?1:-1;
+    for(let i=1;i<=5;i++){
+      const F=hd.f[i];
+      if(!F.init){F.pos.copy(F.tgt);F.kn.copy(F.knT);F.init=1}
+      F.pos.lerp(F.tgt,Math.min(1,k*1.4));F.kn.lerp(F.knT,k);
+      const mid=tmpV.clone().lerpVectors(F.kn,F.pos,0.5);mid.y+=i===1?0.35:0.7;
+      F.j.position.copy(mid);
+      placeSeg(F.seg1,F.kn,mid,F.r*1.1);placeSeg(F.seg2,mid,F.pos,F.r);
+      F.tip.position.copy(F.pos);
+      F.lab.position.set(F.pos.x,F.pos.y+0.75,F.pos.z+0.2);
+      F.tip.material.emissiveIntensity=F.down?0.7:0.12;
+    }
+    hd.palm.position.set((hd.f[2].kn.x+hd.f[5].kn.x)/2,2.15,2.6);
+    hd.palm.rotation.z=dir*-0.08;
+    hd.tag.position.set(hd.palm.position.x,3.2,3.4);
+  }
+  for(const m in keys){
+    const K=keys[m],u=K.userData,f=pressedKeys.get(+m);
+    const tgt=f?-0.16:0;u.down+=(tgt-u.down)*Math.min(1,k*1.6);
+    K.position.y=u.y0+u.down;K.rotation.x=u.down*0.06;
+    if(u.flash){u.flash=Math.max(0,u.flash-dt*3)}
+    if(f){K.material.emissive.copy(FCOL[f]).multiplyScalar(u.blk?0.7:0.45)}
+    else if(u.flash){K.material.emissive.setRGB(0.3*u.flash,0.9*u.flash,0.8*u.flash)}
+    else K.material.emissive.setRGB(0,0,0);
+  }
+  if(follow){
+    const vis=['R','L'].filter(h=>H[h].vis);
+    const cx=vis.length?vis.reduce((s,h)=>s+H[h].anchor+(h==='R'?2:-2),0)/vis.length:26;
+    if(camX==null)camX=cx;
+    const dx=(cx-camX)*Math.min(1,dt*2.5);camX+=dx;
+    cam.position.x+=dx;ctl.target.x+=dx;
+  }
+  ctl.update();
+  renderer.render(scene,cam);
+  requestAnimationFrame(loop);
+}
+analyze();
+setView('follow');camX=null;
+requestAnimationFrame(loop);
+}
+if(!window.THREE)analyze();
+}
+</script>
+</body>
+</html>
