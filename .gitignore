@@ -8,3 +8,4 @@ __pycache__/
 portfolio-export.json
 asset-tracker-*.json
 web/prices.json
+quant/data/
