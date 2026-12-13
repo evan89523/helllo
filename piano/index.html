@@ -71,6 +71,8 @@ code{background:#ffffff14;padding:1px 6px;border-radius:5px;overflow-wrap:anywhe
 .cads button.on{background:var(--panel);color:var(--ink);border-color:var(--acc);font-weight:400}
 .cads b{display:block;font-size:17px;color:var(--acc);margin-bottom:4px}
 .cads span{display:block;font-size:14px;color:var(--mute)}
+.jt{border-collapse:collapse;width:100%;font-size:14px;min-width:520px}.jt th,.jt td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:center}.jt th{color:var(--mute);font-weight:500}.jt tbody th{text-align:start;color:var(--acc);padding-top:12px}.jt td:first-child{text-align:start}
+.j0{color:#7fe0a0}.j1{color:#ffd166}.j2{color:#ff6b81;font-weight:700}
 .tips{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px}
 .tips h3{margin:0 0 6px;font-size:17px;color:var(--acc)}
 .tips p{margin:0;color:var(--mute);font-size:15px}
@@ -138,6 +140,15 @@ footer{max-width:1240px;margin:0 auto;padding:10px 16px 40px;color:var(--mute);f
       <ol class="hard" id="hard"></ol>
     </div>
   </div>
+</section>
+
+<section>
+  <h2>關節檢查</h2>
+  <p class="note" style="margin-top:0">即時顯示兩手每個關節的角度。綠：舒適範圍內；黃：超出舒適範圍，會吃力；紅：超出解剖極限，真實的手做不到。</p>
+  <div class="acts" style="margin:0 0 12px"><button id="auditBtn" type="button" class="on">整段逐格檢查</button><span class="note">每個音在剛按下、中間、快放開時各檢查一次。</span></div>
+  <div id="audit"></div>
+  <div class="scroll"><table class="jt" id="jtab"></table></div>
+  <p class="note">角度定義：屈曲為正、後翹為負；外展以朝小指方向為正；手腕背伸（往上翹）、尺偏（往小指側）為正；前臂旋前是指比手心朝下再多轉向拇指側的角度。範圍是一般成人的參考值。</p>
 </section>
 
 <section>
@@ -610,10 +621,11 @@ const BONE=[null,[2.0,1.35,1.0],[2.9,1.7,1.0,0.7],[2.7,1.9,1.15,0.77],[2.5,1.8,1
 const RAD=[null,[0.44,0.4,0.36],[0.4,0.37,0.33,0.3],[0.41,0.38,0.34,0.31],[0.38,0.35,0.32,0.29],[0.34,0.31,0.28,0.26]];
 // MCP head and carpal base offsets from the middle-finger MCP (right hand; x mirrored for left)
 const MCPO=[null,null,[-0.9,0.02,0.05],[0,0.14,-0.12],[0.82,0.02,0],[1.56,-0.3,0.32]];
-const BASEO=[null,[-0.8,-0.95,2.3],[-0.42,-0.36,2.85],[0,-0.3,2.75],[0.4,-0.36,2.55],[0.76,-0.5,2.4]];
+const BASEO=[null,[-0.85,-0.8,1.95],[-0.62,-0.36,2.85],[0,-0.3,2.75],[0.55,-0.36,2.55],[1.02,-0.5,2.4]];
 const WRISTO=[0.05,-0.45,3.4];
 const TIPX=[0,-2.05,-1,0,1,2];          // relaxed fingertip x offset (white keys) from the middle finger
 const REACH=[0,0.5,2.1,2.4,2.2,1.6];    // relaxed fingertip distance in front of the knuckle row
+const DEG=180/Math.PI;
 const PIPK=0.7;                          // DIP flexion ≈ 0.7 × PIP flexion (tendon coupling)
 const cylG=new THREE.CylinderGeometry(0.86,1,1,16,1);cylG.translate(0,0.5,0);
 const thinG=new THREE.CylinderGeometry(1,1,1,8,1);thinG.translate(0,0.5,0);
@@ -630,8 +642,11 @@ function placeBlob(m,a,b,w,t){ // ellipsoid along a→b, width w, thickness t
 // planar chain IK: lengths L, distance D, elevation angle psi → absolute segment angles
 function chainShape(L,p){let x=0,y=0;const a=[0,-p,-(1+PIPK)*p];for(let i=0;i<L.length;i++){x+=L[i]*Math.cos(a[i]);y+=L[i]*Math.sin(a[i])}return [Math.hypot(x,y),Math.atan2(y,x)]}
 // joint limits (radians). yaw: neutral direction and allowed side-to-side range of each finger, + = towards the little finger
-const YAWN=[0,-0.45,-0.1,0,0.08,0.18],YAWLIM=[0,0.75,0.35,0.28,0.28,0.42];
-const MCPLIM=[-0.35,1.5],PIPMAX=1.75,THUMBLIM=[-1.25,0.45],THUMBIPMAX=1.3;
+const YAWN=[0,-0.45,-0.1,0,0.08,0.18];
+// side-to-side range of the proximal phalanx relative to its own metacarpal (deg, + toward the little finger)
+const ABD=[null,[-45,45],[-24,11],[-15,15],[-10,18],[-9,31]];
+const ABDC=[null,[-30,30],[-19,9],[-11,11],[-7,11],[-4,24]]; // comfortable part of the range, tried first
+const MCPLIM=[-0.17,1.4],PIPMAX=1.62,THUMBMCP=[0.03,0.85],THUMBIPMAX=1.15;
 function tipOf(L,b,p){let x=0,y=0;const a=[b,b-p,b-(1+PIPK)*p];for(let i=0;i<L.length;i++){x+=L[i]*Math.cos(a[i]);y+=L[i]*Math.sin(a[i])}return [x,y]}
 // closest reachable pose to (h,v) with the proximal angle b in [bMin,bMax] and middle joint p in [0,pMax]
 function solveLimited(L,h,v,bMin,bMax,pMax){
@@ -643,16 +658,18 @@ function solveLimited(L,h,v,bMin,bMax,pMax){
   return best;
 }
 // solve one finger from its knuckle M toward target T in the hand frame q (dir mirrors the left hand)
-function fingerIK(M,T,L,q,dir,yawN,yawLim,bMin,bMax,pMax){
+function fingerIK(M,T,L,q,dir,yMin,yMax,bMin,bMax,pMax){
   const d=T.clone().sub(M).applyQuaternion(q.clone().invert());d.x*=dir;
-  const yaw=Math.atan2(d.x,-d.z),yc=Math.max(yawN-yawLim,Math.min(yawN+yawLim,yaw));
+  const yaw=Math.atan2(d.x,-d.z),yc=Math.max(yMin,Math.min(yMax,yaw));
   const h=d.x*Math.sin(yc)-d.z*Math.cos(yc);
   const sol=solveLimited(L,h,d.y,bMin,bMax,pMax);
   const ang=[sol.b,sol.b-sol.p,sol.b-(1+PIPK)*sol.p].slice(0,L.length);
   const uL=new V3(Math.sin(yc)*dir,0,-Math.cos(yc));
   const pts=[M.clone()];let P=new V3();
   ang.forEach((a,i)=>{P=P.clone().addScaledVector(uL,L[i]*Math.cos(a));P.y+=L[i]*Math.sin(a);pts.push(P.clone().applyQuaternion(q).add(M))});
-  return {pts,u:uL.applyQuaternion(q),yaw:yc,p:sol.p,b:sol.b,err:sol.e};
+  // landing tolerance: anywhere within ~3.5 mm of the aimed spot on the key counts, ~1 mm vertically
+  const tp=pts[pts.length-1],eh=Math.hypot(tp.x-T.x,tp.z-T.z),ev=Math.abs(tp.y-T.y);
+  return {pts,u:uL.applyQuaternion(q),yaw:yc,p:sol.p,b:sol.b,err:Math.hypot(Math.max(0,eh-0.15),Math.max(0,ev-0.05))};
 }
 function mk(geo,mat,parent,shadow){const m=new THREE.Mesh(geo,mat);if(shadow)m.castShadow=true;parent.add(m);return m}
 function makeHand(h){
@@ -709,12 +726,12 @@ function evParams(h,i){
   const side=fs.reduce((x,f)=>x+(f-3)/2,0)/fs.length;
   const spanK=fs.length>1?Math.abs(keyX(a[fs[fs.length-1]])-keyX(a[fs[0]])):0;
   // black keys pull the hand in towards the fallboard; the forearm rolls toward the playing side
-  return {a,fs,anchor:s/fs.length,mz:thumbBlk?-1.6:anyBlk?-0.3:1.0,my:WTOP+2.0+(anyBlk||thumbBlk?0.3:0),roll:-side*0.38-0.06+(spanK>5?0.05:0)};
+  return {a,fs,anchor:s/fs.length,mz:thumbBlk?(spanK>5?-2.2:-1.6):anyBlk?-0.3:1.0,my:WTOP+2.0+(anyBlk||thumbBlk?0.3:0),roll:-side*0.24-0.04+(spanK>5?0.03:0)};
 }
 const smooth=x=>x*x*(3-2*x),lerp=(a,b,t)=>a+(b-a)*t;
 function keyTgt(F,i,m,lift,mz){
   const blk=isBlack(m),r=RAD[i][RAD[i].length-1],mcpZ=mz+(i===1?0:MCPO[i][2]);
-  const z=blk?Math.max(-5.6,Math.min(-2.6,mcpZ-REACH[i]+0.2)):Math.max(-5.4,Math.min(-0.5,mcpZ-REACH[i]));
+  const z=blk?Math.max(-5.6,Math.min(-2.6,mcpZ-REACH[i]+0.2)):Math.max(-5.4,Math.min(i===1?-0.35:-0.5,mcpZ-REACH[i]));
   F.tgt.set(keyX(m),(blk?BTOP:WTOP)+r+lift,z);F.relax=false;
 }
 function pose(h){
@@ -729,14 +746,20 @@ function pose(h){
   const nx=ev[i0+1],N=nx&&nx.t-(e.t+e.dur)<0.6?par[i0+1]:null;
   const span=nx?nx.t-e.t:e.dur;
   const w=idx<0||!N?0:smooth(Math.max(0,Math.min(1,(S.t-e.t)/Math.max(span,1e-3))))*0.7;
-  hd.anchorT=N?lerp(P.anchor,N.anchor,w):P.anchor;
-  hd.mzT=N?lerp(P.mz,N.mz,w):P.mz;hd.myT=N?lerp(P.my,N.my,w):P.my;
+  const drift=N?(pressed?Math.max(-0.5,Math.min(0.5,N.anchor-P.anchor)):N.anchor-P.anchor):0;
+  hd.anchorT=P.anchor+drift*(pressed?w:Math.max(w,0.9));
+  // in and out of the keys only once the key is released, otherwise the finger on a black key would slip off
+  const wz=pressed?0:Math.max(w,0.9);
+  hd.mzT=N?lerp(P.mz,N.mz,wz):P.mz;hd.myT=N?lerp(P.my,N.my,wz):P.my;
   hd.rollT=(N?lerp(P.roll,N.roll,w):P.roll)*(pressed?1:0.7);
-  hd.devT=N?Math.max(-0.3,Math.min(0.3,(N.anchor-P.anchor)*0.07)):0;
+  hd.devT=N?Math.max(-0.09,Math.min(0.09,(N.anchor-P.anchor)*0.03)):0;
   for(let i=1;i<=5;i++){
     const F=hd.f[i];F.assigned=P.a[i]!=null;F.down=false;
     if(F.assigned&&(pressed||idx<0||!N||N.a[i]==null||N.a[i]===P.a[i])){F.down=pressed;keyTgt(F,i,P.a[i],pressed?-0.14:0.7,hd.mzT)}
-    else if(N&&N.a[i]!=null){keyTgt(F,i,N.a[i],0.55+(1-w)*0.35,hd.mzT)} // get ready for the next note
+    else if(N&&N.a[i]!=null){ // get ready for the next note, as far as the finger comfortably goes
+      keyTgt(F,i,N.a[i],0.45+(1-w)*0.25,hd.mzT);
+      const nat=hd.anchorT+(h==='R'?1:-1)*TIPX[i];F.tgt.x=Math.max(nat-0.6,Math.min(nat+0.6,F.tgt.x));
+    }
     else F.relax=true;
   }
   return idx;
@@ -746,23 +769,25 @@ function updateHand(hd,k){
   const dir=hd.h==='R'?1:-1;
   hd.mz+=(hd.mzT-hd.mz)*k;hd.my+=(hd.myT-hd.my)*k;
   hd.roll+=(hd.rollT-hd.roll)*k*0.8;hd.dev+=(hd.devT-hd.dev)*k*0.6;
-  const O=new V3(hd.anchor,hd.my,hd.mz);
+  hd.fx=hd.fx||0;hd.fz=hd.fz||0;
+  const O=new V3(hd.anchor+hd.fx,hd.my,hd.mz+hd.fz);
   // the elbow stays beside the body, so the forearm angles out when the hand travels far from centre
-  const elbow=new V3(keyX(60)+dir*6.5,O.y-2.6,O.z+12);
+  const elbow=new V3(lerp(keyX(60)+dir*6.5,O.x+dir*1.5,0.65),O.y-2.6,O.z+12);
   const fa=Math.atan2(O.x-elbow.x,elbow.z-O.z);
-  const yaw=Math.max(-0.75,Math.min(0.75,-0.55*fa))-hd.dev;
+  const yaw=Math.max(-1.05,Math.min(1.05,-0.97*fa))-hd.dev;
   const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(0,yaw,dir*hd.roll,'YXZ'));
   hd.q=q;
   const wo=new V3(dir*WRISTO[0],WRISTO[1],WRISTO[2]);
   const W=O.clone().add(wo.clone().applyQuaternion(q));
   const at=o=>W.clone().add(new V3(dir*o[0],o[1],o[2]).sub(wo).applyQuaternion(q));
   const E=W.clone().add(elbow.clone().sub(W).normalize().multiplyScalar(9.5));
+  hd.W=W;hd.E=E;
   const L={};
   for(let i=1;i<=5;i++){
     const F=hd.f[i],B=BONE[i],R=RAD[i];
     if(F.relax){ // a resting finger hangs in a natural curve in front of its own knuckle
       if(i===1)F.tgt.copy(at([-1.75,-1.2,-0.3]));
-      else F.tgt.copy(at(MCPO[i]).add(new V3(dir*Math.sin(YAWN[i]),0,-Math.cos(YAWN[i])).applyQuaternion(q).setY(0).normalize().multiplyScalar(REACH[i])));
+      else F.tgt.copy(at(MCPO[i]).add(at(MCPO[i]).sub(at(BASEO[i])).setY(0).normalize().multiplyScalar(REACH[i])));
       F.tgt.y=Math.max(F.tgt.y-1.0,WTOP+0.95);
     }
     if(!F.init){F.pos.copy(F.tgt);F.init=1}
@@ -770,18 +795,35 @@ function updateHand(hd,k){
     let pts,u;
     if(i===1){
       const C=at(BASEO[1]);
-      const rest=new V3(-0.38*dir,-0.42,-0.82).normalize().applyQuaternion(q),toT=F.pos.clone().sub(C).normalize();
-      const mcp=C.clone().addScaledVector(rest.multiplyScalar(0.6).add(toT.multiplyScalar(0.4)).normalize(),B[0]);
-      const ch=fingerIK(mcp,F.pos,B.slice(1),q,dir,YAWN[1],YAWLIM[1],THUMBLIM[0],THUMBLIM[1],THUMBIPMAX);
+      // the thumb metacarpal swings at the CMC joint: try directions between rest and the target, keep the one that reaches best
+      const rest=new V3(-0.42*dir,-0.26,-0.84).normalize().applyQuaternion(q),toT=F.pos.clone().sub(C).normalize();
+      let ch=null,mcp=null;const idxMC=at(MCPO[2]).sub(at(BASEO[2])).normalize();
+      const ax1=new V3().crossVectors(rest,new V3(0,1,0).applyQuaternion(q)).normalize(),ax2=new V3().crossVectors(ax1,rest).normalize();
+      for(let j=0;j<49;j++){
+        const yo=((j%7)-3)*0.16,po=(Math.floor(j/7)-3)*0.14,wgt=Math.abs(yo)+Math.abs(po);
+        const dirMC=rest.clone().addScaledVector(ax1,Math.tan(yo)).addScaledVector(ax2,Math.tan(po)).normalize();
+        const cmc=dirMC.angleTo(idxMC)*DEG;if(cmc<20||cmc>72)continue; // CMC: thumb metacarpal 20–70° from the index metacarpal
+        const m=C.clone().addScaledVector(dirMC,B[0]);
+        const mt=m.clone().sub(C).applyQuaternion(q.clone().invert());mt.x*=dir;
+        const tY=Math.atan2(mt.x,-mt.z),tE=Math.atan2(mt.y,Math.hypot(mt.x,mt.z));
+        const c=fingerIK(m,F.pos,B.slice(1),q,dir,tY+ABD[1][0]/DEG,tY+ABD[1][1]/DEG,tE-THUMBMCP[1],tE-THUMBMCP[0],THUMBIPMAX);
+        const score=c.err+wgt*0.04+Math.max(0,cmc-58)*0.01; // opening past 58° only when needed
+        if(!ch||score<ch.score){ch=c;ch.score=score;mcp=m}
+      }
+      if(!ch){mcp=C.clone().addScaledVector(rest,B[0]);ch=fingerIK(mcp,F.pos,B.slice(1),q,dir,-1,1,-1,0.3,THUMBIPMAX)}
+      F.yc=ch.yaw;F.reachErr=ch.err;F.errV=F.pos.clone().sub(ch.pts[ch.pts.length-1]);
       pts=[C,...ch.pts];u=ch.u;
       F.cross=dir*(F.pos.x-at(MCPO[2]).x); // >0: thumb tip has passed under the index knuckle
     }else{
       const base=at(BASEO[i]),M=at(MCPO[i]);
-      const mc=at(MCPO[i]).sub(base).applyQuaternion(q.clone().invert()),mcA=Math.atan2(mc.y,Math.hypot(mc.x,mc.z));
-      // MCP may hyperextend about 20° and flex about 85°
-      const ch=fingerIK(M,F.pos,B.slice(1),q,dir,YAWN[i],YAWLIM[i],mcA-MCPLIM[1],mcA-MCPLIM[0],PIPMAX);
+      const mc=at(MCPO[i]).sub(base).applyQuaternion(q.clone().invert());mc.x*=dir;
+      const mcA=Math.atan2(mc.y,Math.hypot(mc.x,mc.z)),mcY=Math.atan2(mc.x,-mc.z);
+      // MCP: up to 10° hyperextension and 80° flexion; side swing limited around the metacarpal
+      // first within the comfortable range; stretch further only if the key is otherwise out of reach
+      let ch=fingerIK(M,F.pos,B.slice(1),q,dir,mcY+ABDC[i][0]/DEG,mcY+ABDC[i][1]/DEG,mcA-1.2,mcA+0.15,1.6);
+      if(ch.err>0.05){const c2=fingerIK(M,F.pos,B.slice(1),q,dir,mcY+ABD[i][0]/DEG,mcY+ABD[i][1]/DEG,mcA-MCPLIM[1],mcA-MCPLIM[0],PIPMAX);if(c2.err<ch.err-0.03)ch=c2}
       pts=[base,...ch.pts];u=ch.u;
-      F.yaw=ch.yaw*180/Math.PI;F.flexion=ch.p;F.reachErr=ch.err;
+      F.yaw=ch.yaw*DEG;F.yc=ch.yaw;F.flexion=ch.p;F.reachErr=ch.err;F.errV=F.pos.clone().sub(ch.pts[ch.pts.length-1]);
     }
     F.pts=pts;
     const side=new V3().crossVectors(u,new V3(0,1,0).applyQuaternion(q)).normalize();
@@ -815,6 +857,10 @@ function updateHand(hd,k){
       if(s<ex.length-1){placeSeg(F.ext[s],ex[s],ex[s+1],0.045);F.ext[s].visible=true}else F.ext[s].visible=false;
     }
   }
+  {let ex=0,ez=0,n=0;for(let i=1;i<=5;i++){const F=hd.f[i];if(F.down&&F.errV){ex+=F.errV.x;ez+=F.errV.z;n++}}
+   // a persistent correction, so the smooth hand motion does not pull the finger off its key again
+   if(n){hd.fx=Math.max(-2,Math.min(2,hd.fx+ex/n*0.5));hd.fz=Math.max(-1.5,Math.min(1.5,hd.fz+Math.max(-0.4,Math.min(0.4,ez/n*0.4))))}
+   else{hd.fx*=0.85;hd.fz*=0.85}}
   // palm, heel of hand, forearm
   [2,3,4,5].forEach((i,j)=>placeBlob(hd.palm[j],hd.f[i].pts[0],hd.f[i].pts[1],0.52,0.4));
   const P=hd.f,mid=(a,b,t=0.5)=>a.clone().lerp(b,t);
@@ -861,6 +907,89 @@ function updateHand(hd,k){
   hd.M.io.forEach((m,j)=>paint(m,clamp01((spread[j]-14)/30)));
   hd.load=ld;hd.why=why;
 }
+/* ---------- joint check ---------- */
+// [hard min, hard max] = anatomical limit, [comfort min, comfort max] = range a pianist works in (degrees)
+// signs: flexion +, extension/hyperextension −; abduction + toward the little finger; wrist + = extension / ulnar; forearm + = pronation past palm-down
+const JL={
+  mcp:{2:[-30,90,-10,70],3:[-30,90,-10,70],4:[-30,90,-10,70],5:[-30,90,-10,70]},
+  abd:{2:[-30,15,-20,10],3:[-20,20,-12,12],4:[-15,20,-8,12],5:[-15,35,-5,25]},
+  pip:[0,110,0,95],dip:[-10,80,0,70],
+  cmc:[10,75,20,60],tmcp:[-15,65,0,50],tip:[-20,85,-5,70],
+  wext:[-70,65,-15,25],wdev:[-20,35,-10,20],rot:[-90,25,-30,15]
+};
+const FNAME=['','拇指','食指','中指','無名指','小指'];
+function jointAngles(hd){
+  const dir=hd.h==='R'?1:-1,qi=hd.q.clone().invert();
+  const loc=v=>{const w=v.clone().applyQuaternion(qi);w.x*=dir;return w};
+  const el=v=>Math.atan2(v.y,Math.hypot(v.x,v.z))*DEG,yw=v=>Math.atan2(v.x,-v.z)*DEG;
+  const inPlane=(F,v)=>Math.atan2(v.y,v.x*Math.sin(F.yc||0)-v.z*Math.cos(F.yc||0))*DEG;
+  const bend=(F,v1,v2)=>{let d=inPlane(F,v1)-inPlane(F,v2);while(d>180)d-=360;while(d<-180)d+=360;return d};
+  const seg=(F,a)=>loc(F.pts[a+1].clone().sub(F.pts[a]));
+  const out=[],hn=hd.h==='R'?'右手':'左手';
+  const add=(f,joint,v,L)=>out.push({hand:hd.h,f,name:`${hn} ${f?FNAME[f]:'手腕'} ${joint}`,joint,v,L});
+  for(let i=2;i<=5;i++){
+    const F=hd.f[i];if(!F.pts)continue;
+    const m=seg(F,0),a=seg(F,1),b=seg(F,2),c=seg(F,3);
+    add(i,'指根屈曲',bend(F,m,a),JL.mcp[i]);
+    add(i,'指根外展',yw(a)-yw(m),JL.abd[i]);
+    add(i,'中節屈曲',bend(F,a,b),JL.pip);
+    add(i,'末節屈曲',bend(F,b,c),JL.dip);
+  }
+  const T=hd.f[1];
+  if(T.pts){
+    const mc=seg(T,0),p1=seg(T,1),p2=seg(T,2),imc=seg(hd.f[2],0);
+    add(1,'腕掌張開',mc.angleTo(imc)*DEG,JL.cmc);
+    add(1,'掌指屈曲',bend(T,mc,p1),JL.tmcp);
+    add(1,'指間屈曲',bend(T,p1,p2),JL.tip);
+  }
+  const fa=loc(hd.W.clone().sub(hd.E)),ha=loc(hd.f[3].pts[1].clone().sub(hd.W));
+  add(0,'背伸／掌屈',el(ha)-el(fa),JL.wext);
+  add(0,'尺偏／橈偏',yw(ha)-yw(fa),JL.wdev);
+  add(0,'前臂旋前',hd.roll*DEG,JL.rot);
+  for(let i=1;i<=5;i++){const F=hd.f[i];if(F.down&&F.reachErr>0.13)out.push({hand:hd.h,f:i,name:`${hn} ${FNAME[i]} 指尖`,joint:'搆不到鍵',v:F.reachErr*23.5,L:[0,7,0,7],mm:true})}
+  return out;
+}
+const jstat=j=>j.v<j.L[0]-0.5||j.v>j.L[1]+0.5?2:j.v<j.L[2]-0.5||j.v>j.L[3]+0.5?1:0;
+function jointTable(){
+  const rows=[];
+  for(const h of ['R','L']){
+    const hd=H[h];if(!hd.vis||!hd.f[2].pts)continue;
+    const J=jointAngles(hd),cell=j=>j?`<td class="j${jstat(j)}">${Math.round(j.v)}°</td>`:'<td></td>';
+    const g=(f,n)=>J.find(j=>j.f===f&&j.joint===n);
+    rows.push(`<tr><th colspan="5">${h==='R'?'右手':'左手'}</th></tr>`);
+    rows.push(`<tr><td>拇指</td>${cell(g(1,'腕掌張開'))}${cell(g(1,'掌指屈曲'))}${cell(g(1,'指間屈曲'))}<td></td></tr>`);
+    for(let i=2;i<=5;i++)rows.push(`<tr><td>${FNAME[i]}</td>${cell(g(i,'指根屈曲'))}${cell(g(i,'指根外展'))}${cell(g(i,'中節屈曲'))}${cell(g(i,'末節屈曲'))}</tr>`);
+    rows.push(`<tr><td>手腕</td>${cell(g(0,'背伸／掌屈'))}${cell(g(0,'尺偏／橈偏'))}${cell(g(0,'前臂旋前'))}<td></td></tr>`);
+  }
+  $('jtab').innerHTML=rows.length?`<thead><tr><th></th><th>指根屈曲／腕掌張開／背伸</th><th>指根外展／掌指／偏移</th><th>中節／指間／旋前</th><th>末節</th></tr></thead><tbody>${rows.join('')}</tbody>`:'';
+}
+// step through every note (just pressed, middle, about to release) and check every joint
+function auditAll(){
+  const t0=S.t,pl=S.playing;S.playing=false;
+  const times=[];for(const e of [...S.R,...S.L])times.push(e.t+0.02,e.t+e.dur*0.5,e.t+e.dur*0.9);
+  times.sort((a,b)=>a-b);
+  const worst=new Map(),byJ=new Map();let hard=0,soft=0,reach=0,checks=0;const bad=[];
+  for(const t of times){
+    S.t=t;
+    for(const h of ['R','L']){const hd=H[h];pose(h);if(!hd.vis)continue;hd.anchor=hd.anchorT;hd.mz=hd.mzT;hd.my=hd.myT;hd.roll=hd.rollT;hd.dev=hd.devT;
+      for(let it=0;it<8;it++)updateHand(hd,1);
+      for(const j of jointAngles(hd)){
+        checks++;const st=jstat(j);if(j.mm){if(st)reach++}else if(st===2)hard++;else if(st===1)soft++;
+        if(st){const k=(j.f?FNAME[j.f]:'手腕')+' '+j.joint;byJ.set(k,(byJ.get(k)||0)+1)}
+        const ex=j.v<j.L[2]?j.L[2]-j.v:j.v>j.L[3]?j.v-j.L[3]:0;
+        const w=worst.get(j.name);if(!w||ex>w.ex)worst.set(j.name,{...j,ex,t,st});
+        if(st)bad.push({...j,t,st,ex});
+      }}
+  }
+  S.t=t0;S.playing=pl;S.lastIdx={R:-2,L:-2};frameUpdate(true);
+  const top=[...worst.values()].filter(w=>w.st).sort((a,b)=>b.st-a.st||b.ex-a.ex);
+  const noteAt=(h,t)=>{const ev=S[h];let i=-1;ev.forEach((e,k)=>{if(e.t<=t+1e-6)i=k});return i<0?'':`第 ${i+1} 步 ${ev[i].notes.map(nm).join('+')}`};
+  $('audit').innerHTML=`<p><b>檢查了 ${times.length} 個時間點、${checks} 個關節角度：</b>${hard?`<span class="j2">${hard} 次超出解剖極限</span>`:'<span class="j0">沒有任何關節超出解剖極限</span>'}，${soft} 次超出舒適範圍，${reach?`<span class="j1">${reach} 次手指離鍵超過 3 mm</span>`:'每次按鍵手指都碰得到'}。</p>`+
+    (byJ.size?`<p class="note">超出舒適範圍最多的：${[...byJ].sort((a,b)=>b[1]-a[1]).slice(0,6).map(([k,v])=>`${k} ${v} 次`).join('、')}</p>`:'')+
+    (top.length?`<ol class="hard">${top.slice(0,12).map(w=>`<li data-t="${w.t}"><span class="j${w.st}">${w.name}：${w.mm?Math.round(w.v)+' mm':Math.round(w.v)+'°'}</span>（${w.mm?'差這麼多才碰到鍵':`極限 ${w.L[0]}～${w.L[1]}°，舒適 ${w.L[2]}～${w.L[3]}°`}）${noteAt(w.hand,w.t)}</li>`).join('')}</ol>`:'<p>每個關節都在舒適範圍內。</p>');
+  return {hard,soft,reach,checks,top};
+}
+
 const MUSNAME={flex:'指屈肌（FDS / FDP）',ext:'指伸肌（EDC）',io:'骨間肌',web:'虎口（拇收肌、第一背側骨間肌）',thenar:'大魚際肌（拇指）',hypo:'小魚際肌（小指）'};
 const MUSWHY={flex:'正在按鍵',ext:'手指抬起',io:'手指張開',web:'拇指撐開',thenar:'拇指在出力',hypo:'小指在出力'};
 function loadText(hd){
@@ -937,7 +1066,7 @@ function loop(now){
     hd.anchor+=(hd.anchorT-hd.anchor)*k;
     updateHand(hd,k);
   }
-  if(now-hudT>180){hudT=now;$('hudLoad').innerHTML=['R','L'].filter(h=>H[h].vis).map(h=>loadText(H[h])).join('<br>')}
+  if(now-hudT>180){hudT=now;if(jOpen())jointTable();$('hudLoad').innerHTML=['R','L'].filter(h=>H[h].vis).map(h=>loadText(H[h])).join('<br>')}
   for(const m in keys){
     const K=keys[m],u=K.userData,f=pressedKeys.get(+m);
     const tgt=f?-0.16:0;u.down+=(tgt-u.down)*Math.min(1,k*1.6);
@@ -958,6 +1087,9 @@ function loop(now){
   renderer.render(scene,cam);
   requestAnimationFrame(loop);
 }
+const jOpen=()=>{const r=$('jtab').getBoundingClientRect();return r.top<innerHeight&&r.bottom>0};
+$('auditBtn').onclick=()=>auditAll();
+$('audit').addEventListener('click',e=>{const li=e.target.closest('li[data-t]');if(!li)return;S.playing=false;$('play').textContent='▶ 播放';S.t=+li.dataset.t;S.lastIdx={R:-2,L:-2};frameUpdate(true);$('stage').scrollIntoView({behavior:'smooth',block:'center'})});
 $('lkSkin').onclick=()=>setLook('skin');$('lkMus').onclick=()=>setLook('mus');$('lkBone').onclick=()=>setLook('bone');
 setLook('skin');
 analyze();
