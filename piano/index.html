@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>佩脫拉克十四行詩 3D 指法模型</title>
-<meta name="claude:search" content="一個互動 3D 鋼琴指法模型：輸入左右手的音符，頁面會用動態規劃算出較順的指法，並以 3D 鍵盤和手指動畫播放。可以比較自己的指法和建議指法的難度、找出最卡的轉換。適合練習李斯特等高難度鋼琴曲的經過句、八度與分解和弦。">
+<meta name="claude:search" content="一個互動 3D 鋼琴指法模型：輸入左右手的音符，頁面會用動態規劃算出較順的指法，並用有骨骼、肌腱和肌肉的 3D 手在鍵盤上播放，可切換皮膚、肌肉、骨骼檢視。內建李斯特 Sonetto 104 的四段裝飾奏。可以比較自己的指法和建議指法的難度、找出最卡的轉換。適合練習李斯特等高難度鋼琴曲的經過句、八度與分解和弦。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600;900&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -24,6 +24,8 @@ header p{margin:8px 0 0;color:var(--mute);max-width:70ch}
 #load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute)}
 #hud{position:absolute;left:12px;top:10px;font-size:14px;background:#1a0610cc;padding:6px 10px;border-radius:8px;pointer-events:none}
 #hud b{color:var(--acc)}
+#hudLoad{margin-top:4px;color:var(--mute)}#hudLoad b.lv0{color:#7fe0a0}#hudLoad b.lv1{color:#ffd166}#hudLoad b.lv2{color:#ff6b81}
+@media(max-width:600px){#hud{font-size:13px;right:12px}}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-top:12px;padding-bottom:12px}
 button,select,input,textarea{font:inherit;color:var(--ink)}
 button,select{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
@@ -64,6 +66,11 @@ textarea{width:100%;min-height:120px;background:#1a0610;border:1px solid var(--l
 #err{color:#ff8fa3;font-size:15px}
 .note{font-size:14px;color:var(--mute)}
 code{background:#ffffff14;padding:1px 6px;border-radius:5px;overflow-wrap:anywhere}
+.cads{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}
+.cads button{display:block;width:100%;text-align:start;padding:14px 16px;min-height:0;border-radius:14px;background:var(--bg2);line-height:1.5}
+.cads button.on{background:var(--panel);color:var(--ink);border-color:var(--acc);font-weight:400}
+.cads b{display:block;font-size:17px;color:var(--acc);margin-bottom:4px}
+.cads span{display:block;font-size:14px;color:var(--mute)}
 .tips{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px}
 .tips h3{margin:0 0 6px;font-size:17px;color:var(--acc)}
 .tips p{margin:0;color:var(--mute);font-size:15px}
@@ -74,13 +81,13 @@ footer{max-width:1240px;margin:0 auto;padding:10px 16px 40px;color:var(--mute);f
 <body>
 <header>
   <h1>佩脫拉克十四行詩・3D 指法模型</h1>
-  <p>輸入左右手的音符，模型會算出比較順的指法，用 3D 鍵盤一個音一個音彈給你看，也會標出最卡的轉換，和你自己的指法比一比。</p>
+  <p>輸入左右手的音符，模型會算出比較順的指法，用有骨骼、肌腱和肌肉的 3D 手一個音一個音彈給你看，也會標出最卡的轉換和最吃力的肌肉。已內建 Sonetto 104 的四段裝飾奏。</p>
 </header>
 
 <div id="stage">
   <canvas id="c" aria-label="3D 鋼琴鍵盤與手指動畫"></canvas>
   <div id="load">正在載入 3D 引擎…</div>
-  <div id="hud"></div>
+  <div id="hud"><div id="hudNotes"></div><div id="hudLoad"></div></div>
 </div>
 
 <div class="bar">
@@ -88,7 +95,7 @@ footer{max-width:1240px;margin:0 auto;padding:10px 16px 40px;color:var(--mute);f
   <button id="prev" type="button" aria-label="上一步">⏮</button>
   <button id="next" type="button" aria-label="下一步">⏭</button>
   <button id="loop" type="button" class="on">循環</button>
-  <label class="sp">速度 <input id="bpm" type="range" min="15" max="160" value="50"> <span id="bpmv">50</span></label>
+  <label class="sp">速度 <input id="bpm" type="range" min="15" max="240" value="50"> <span id="bpmv">50</span></label>
   <div class="seg" role="group" aria-label="指法來源">
     <button id="mSug" type="button" class="on">建議指法</button>
     <button id="mMine" type="button">我的指法</button>
@@ -98,9 +105,20 @@ footer{max-width:1240px;margin:0 auto;padding:10px 16px 40px;color:var(--mute);f
     <button id="vTop" type="button">俯視</button>
     <button id="vSide" type="button">側面</button>
   </div>
+  <div class="seg" role="group" aria-label="手的外觀">
+    <button id="lkSkin" type="button" class="on">皮膚</button>
+    <button id="lkMus" type="button">肌肉</button>
+    <button id="lkBone" type="button">骨骼</button>
+  </div>
   <button id="snd" type="button" class="on">聲音</button>
   <div class="legend"><span><i style="background:var(--f1)"></i>1 拇指</span><span><i style="background:var(--f2)"></i>2</span><span><i style="background:var(--f3)"></i>3</span><span><i style="background:var(--f4)"></i>4</span><span><i style="background:var(--f5)"></i>5</span></div>
 </div>
+
+<section id="cad">
+  <h2>Sonetto 104 的四段裝飾奏</h2>
+  <p class="note" style="margin-top:0">音符取自兩場真實演奏的錄音 MIDI，兩場互相對照後整理。點一張卡片就會載入並播放。</p>
+  <div class="cads" id="cads"></div>
+</section>
 
 <section>
   <div class="tl"><h3>右手</h3><div class="row" id="rowR"></div></div>
@@ -163,18 +181,36 @@ footer{max-width:1240px;margin:0 auto;padding:10px 16px 40px;color:var(--mute);f
     <div class="card"><h3>拇指不要落在黑鍵上</h3><p>拇指穿過去的時候盡量落白鍵。如果譜面逼你用拇指彈黑鍵，手要往琴鍵裡面推一點，模型也會把它算成較難。</p></div>
     <div class="card"><h3>寬距和弦：用轉的</h3><p>左手十度的分解和弦，不要張開手掌硬抓，用手腕一路轉過去。紅色的「伸展超出舒適範圍」就是在提醒這種地方。</p></div>
     <div class="card"><h3>快速半音階：1-3 循環</h3><p>最常見的是拇指彈白鍵、3 指彈黑鍵，兩個白鍵相連（E-F、B-C）改用 1-2。模型有時會排出 1-2-3 混合的分組，速度很快時也有人這樣彈。選一套，整串照同一個規則，手才記得住。</p></div>
+    <div class="card"><h3>4 指抬不高是構造問題</h3><p>無名指的伸肌腱和中指、小指的用「腱間結合」連在一起，3、5 指按著時，4 指很難單獨抬高。切到「肌肉」模式，會看到這時伸肌腱變成橘紅色。連續的 3-4-5 快速音型可以考慮換指，或讓手腕稍微往小指那側轉。</p></div>
     <div class="card"><h3>模型只是起點</h3><p>它不知道你的手多大，也不知道你要的音色和分句。分數低不代表一定最好，拿它當比較的工具，最後還是要自己慢慢彈、確認。</p></div>
   </div>
 </section>
 
-<footer>指法成本參考 Parncutt 等人（1997）的鋼琴指法模型，簡化後用動態規劃找總成本最低的指法。範例都是技巧型態練習，不是樂譜原文；請照你手上的樂譜輸入要練的小節。</footer>
+<footer>指法成本參考 Parncutt 等人（1997）的鋼琴指法模型，簡化後用動態規劃找總成本最低的指法。手的骨骼長度、關節連動（遠端指節約為近端指節彎曲的 0.7 倍）和肌肉負荷都是簡化的示意模型，不是醫學模擬。裝飾奏的音符整理自 <a href="https://magenta.tensorflow.org/datasets/maestro" style="color:var(--acc)">MAESTRO 資料集</a> v3.0.0（Hawthorne 等人，2019；CC BY-NC-SA 4.0）。其他範例是技巧型態練習，不是樂譜原文。</footer>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script>
 {
 /* ---------- presets ---------- */
+const SRC='音符取自 MAESTRO 資料集裡兩場 Sonetto 104 演奏的 MIDI（2008、2009 年國際鋼琴大賽），兩場對照後整理。分手和節奏是依演奏推斷的，練之前請對照樂譜確認。';
 const PRESETS=[
+ {name:'裝飾奏 A：上行六度雙音',cad:1,bpm:60,orig:200,short:'六度雙音（每組開頭偶有七度）一路往上爬三個八度，每組三個、沿著減七和弦往上移。',
+  note:'裝飾奏 A：上行六度雙音（兩場錄音約 2:30）。'+SRC+' 這段全部放在右手；有些人會讓左手接開頭幾組。原速大約 bpm 200。',
+  R:'A#3+G4*0.25 G3+E4*0.25 | D#4+B4*0.25 C#4+A#4*0.25 A#3+G4*0.25 | F#4+D#5*0.25 E4+C#5*0.25 C#4+A#4*0.25 | G#4+F#5*0.25 G4+E5*0.25 E4+C#5*0.25 | B4+G#5*0.25 A#4+G5*0.25 G4+E5*0.25 | D#5+B5*0.25 C#5+A#5*0.25 A#4+G5*0.25 | F#5+D#6*0.25 E5+C#6*0.25 C#5+A#5*0.25 | G#5+F#6*0.25 G5+E6*0.25 E5+C#6*0.25 | B5+G#6*0.25 A#5+G6*0.25 G5+E6*0.25 | D#6+B6*0.25 C#6+A#6*0.25 A#5+G6*0.25 | F#6+D#7*0.25 E6+C#7*0.25 C#6+A#6*1',
+  L:''},
+ {name:'裝飾奏 B：三個八度的琶音',cad:1,bpm:60,orig:160,short:'升 c 小調琶音衝上 E7，再用半音倚音一對一對滑下來。',
+  note:'裝飾奏 B：琶音上行＋半音倚音下行（約 2:50）。'+SRC+' 原速大約 bpm 160。',
+  R:'C#4*0.5 F#4*0.5 E4*0.5 D#4*0.5 E4*0.5 G#4*0.5 | C#5*0.25 D#5*0.25 E5*0.25 G#5*0.25 C#6*0.25 D#6*0.25 E6*0.25 G#6*0.25 C#7*0.25 D#7*0.25 E7*0.25 | C7*0.25 C#7*0.25 G6*0.25 G#6*0.25 D#6*0.25 E6*0.25 C6*0.25 C#6*0.25 G5*0.25 G#5*0.25 D#5*0.25 E5*0.25 C5*0.25 C#5*0.25 G4*0.25 G#4*0.25 | C#5*0.25 E5*0.25 G#5*0.25 C#6*1',
+  L:'C#2+G#3*3 | E3+C#4*0.75 G#3+E4*2 | r*0.25 E2*0.75 E3+C#4*0.75 G#3+E4*0.75 C#4+G#4*3.25'},
+ {name:'裝飾奏 C：半音階三度下行＋顫音',cad:1,bpm:50,orig:180,short:'右手大三度雙音一路半音下行，接著三度雙音顫音。',
+  note:'裝飾奏 C：半音階大三度下行接雙音顫音（約 3:10）。'+SRC+' 中段有幾組音只有一場錄得完整，是照半音下行的規律補上的。原速大約 bpm 180。',
+  R:'A6+C#7*0.25 A#6+D7*0.25 B6+D#7*0.25 | A#6+D7*0.25 A6+C#7*0.25 G#6+C7*0.25 G6+B6*0.25 F#6+A#6*0.25 F6+A6*0.25 E6+G#6*0.25 D#6+G6*0.25 D6+F#6*0.25 C#6+F6*0.25 C6+E6*0.25 B5+D#6*0.25 A#5+D6*0.25 A5+C#6*0.25 G#5+C6*0.25 | A5+C#6*0.125 G#5+C6*0.125 A5+C#6*0.125 G#5+C6*0.125 A5+C#6*0.125 G#5+C6*0.125 A5+C#6*0.125 G#5+C6*0.125 A5+C#6*0.125 G#5+C6*0.125 A5+C#6*0.125 G#5+C6*0.125 A5+C#6*0.125 G#5+C6*0.125 A5+C#6*0.125 G#5+C6*0.125 A5+C#6*0.125 G#5+C6*0.125 A5+C#6*0.125 G#5+C6*0.125 A5+C#6*0.125 G#5+C6*0.125 A5+C#6*0.125 G#5+C6*0.125 A5+C#6*1',
+  L:'r*0.75 B2*0.125 F#3*0.125 A3*0.125 D#4*7.375'},
+ {name:'裝飾奏 D：三度、四度雙音下行',cad:1,bpm:55,orig:170,short:'三度和四度雙音交替、每組往下掉，從 G7 一路下到 G4。',
+  note:'裝飾奏 D：倚音型雙音下行（約 3:45）。'+SRC+' 左手第二組兩場錄音不同（E3 或 G3），這裡用 E3。原速大約 bpm 170。',
+  R:'B6*0.5 | D#7+F#7*0.25 E7+G7*0.25 B6*0.25 | A#6+D#7*0.25 B6+E7*0.25 G6*0.25 | F#6+A#6*0.25 G6+B6*0.25 E6*0.25 | D#6+F#6*0.25 E6+G6*0.25 B5*0.25 | A#5+D#6*0.25 B5+E6*0.25 G5*0.25 | B5+D6*0.25 C6+D#6*0.25 G5*0.25 | F#5+B5*0.25 G5+C6*0.25 D#5*0.25 | D5+F#5*0.25 D#5+G5*0.25 C5*0.25 | B4+D5*0.25 C5+D#5*0.25 G4*0.25 | F#4+B4*0.25 G4+C5*0.25 D#4*0.25 | D4+F#4*0.25 D#4+G4*1',
+  L:'r*0.5 E2*1.25 E3*0.25 E4*0.25 B4*1.75 C2*1.5 D#3*0.25 C4*2.5 G1*1'},
  {name:'E 大調音階（兩個八度）',note:'技巧型態練習（不是樂譜原文）。第 104 號是 E 大調，先把這個調的跨指練穩。',
   R:'E4*0.5 F#4*0.5 G#4*0.5 A4*0.5 B4*0.5 C#5*0.5 D#5*0.5 E5*0.5 | F#5*0.5 G#5*0.5 A5*0.5 B5*0.5 C#6*0.5 D#6*0.5 E6 | D#6*0.5 C#6*0.5 B5*0.5 A5*0.5 G#5*0.5 F#5*0.5 E5*0.5 D#5*0.5 | C#5*0.5 B4*0.5 A4*0.5 G#4*0.5 F#4*0.5 E4*1.5',
   L:'E3*0.5 F#3*0.5 G#3*0.5 A3*0.5 B3*0.5 C#4*0.5 D#4*0.5 E4*0.5 | F#4*0.5 G#4*0.5 A4*0.5 B4*0.5 C#5*0.5 D#5*0.5 E5 | D#5*0.5 C#5*0.5 B4*0.5 A4*0.5 G#4*0.5 F#4*0.5 E4*0.5 D#4*0.5 | C#4*0.5 B3*0.5 A3*0.5 G#3*0.5 F#3*0.5 E3*1.5'},
@@ -246,7 +282,7 @@ function pair(f1,p1,b1,f2,p2,b2,chord,multi){
   }
   let a,b,d,ba,bb;
   if(f1<f2){a=f1;b=f2;d=p2-p1;ba=b1;bb=b2}else{a=f2;b=f1;d=p1-p2;ba=b2;bb=b1}
-  if(multi&&a>=3&&d<0&&d>=-2) return [1.2,`${a}、${b} 指交叉（八度連奏的上方聲部）`];
+  if(multi&&a>=3&&d<0&&d>=-2) return [1.2,`${a}、${b} 指交叉（雙音連奏）`];
   const r=T[''+a+b];let c=0,why;
   const span=Math.abs(d);
   if(d<r[0]||d>r[5]){
@@ -282,7 +318,7 @@ function solve(events,hand,useLock){
     const orig=hand==='R'?e.notes.slice():e.notes.slice().reverse();
     let lock=null;
     if(useLock&&e.lock){lock=hand==='R'?e.lock.slice():e.lock.slice().reverse()}
-    return {orig,p:orig.map(m=>m*sgn),b:orig.map(isBlack),lock,gap:e.gap};
+    return {orig,p:orig.map(m=>m*sgn),b:orig.map(isBlack),lock,gap:e.gap,dur:e.dur};
   });
   const n=E.length;if(!n) return {fing:[],cost:[],why:[],total:0};
   const states=E.map(e=>{
@@ -315,6 +351,7 @@ function solve(events,hand,useLock){
     c/=cnt;
     // same finger reused on a different key across a chord change
     if(b.gap) c*=0.25;
+    c*=Math.max(0.3,Math.min(1,(0.25/Math.max(a.dur,0.05))**0.6));
     return [c,why];
   };
   const D=[],P=[];
@@ -346,9 +383,12 @@ const $=id=>document.getElementById(id);
 const S={R:[],L:[],sug:{},mine:{},mode:'sug',t:0,playing:false,bpm:50,loop:true,end:1,view:'follow',sound:true,target:'R',hasLock:false};
 const sel=$('preset');
 sel.innerHTML=PRESETS.map((p,i)=>`<option value="${i}">${p.name}</option>`).join('');
-function loadPreset(i){const p=PRESETS[i];$('inR').value=p.R;$('inL').value=p.L;$('presetNote').textContent=p.note}
+function loadPreset(i){const p=PRESETS[i];$('inR').value=p.R;$('inL').value=p.L;$('presetNote').textContent=p.note;if(p.bpm){S.bpm=p.bpm;$('bpm').value=p.bpm;$('bpmv').textContent=p.bpm}markCad(i)}
+function markCad(i){document.querySelectorAll('#cads button').forEach(b=>b.classList.toggle('on',+b.dataset.p===+i))}
+$('cads').innerHTML=PRESETS.map((p,i)=>p.cad?`<button type="button" data-p="${i}"><b>${p.name}</b><span>${p.short}</span><span>原速約 bpm ${p.orig}・練習預設 ${p.bpm}</span></button>`:'').join('');
+$('cads').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;sel.value=b.dataset.p;loadPreset(+b.dataset.p);analyze();ensureAudio();S.playing=true;$('play').textContent='❚❚ 暫停'})
 sel.onchange=()=>{loadPreset(+sel.value);analyze()};
-try{const saved=JSON.parse(localStorage.getItem('petrarca-fing')||'null');if(saved){$('inR').value=saved.R;$('inL').value=saved.L;sel.value=saved.p??0;$('presetNote').textContent=PRESETS[+sel.value]?.note||''}else loadPreset(0)}catch(e){loadPreset(0)}
+try{const saved=JSON.parse(localStorage.getItem('petrarca-fing')||'null');if(saved){$('inR').value=saved.R;$('inL').value=saved.L;sel.value=saved.v===2?(saved.p??0):(+(saved.p??0)+4);$('presetNote').textContent=PRESETS[+sel.value]?.note||'';markCad(sel.value)}else loadPreset(0)}catch(e){loadPreset(0)}
 
 const lvl=c=>c<2.5?0:c<6?1:2;
 function analyze(){
@@ -356,7 +396,7 @@ function analyze(){
   let R,L;
   try{R=parseHand($('inR').value,'R');L=parseHand($('inL').value,'L')}catch(e){$('err').textContent=e;return}
   if(!R.length&&!L.length){$('err').textContent='兩手都是空的，先輸入一些音吧';return}
-  try{localStorage.setItem('petrarca-fing',JSON.stringify({R:$('inR').value,L:$('inL').value,p:sel.value}))}catch(e){}
+  try{localStorage.setItem('petrarca-fing',JSON.stringify({R:$('inR').value,L:$('inL').value,p:sel.value,v:2}))}catch(e){}
   S.R=R;S.L=L;
   S.sug={R:solve(R,'R',false),L:solve(L,'L',false)};
   S.mine={R:solve(R,'R',true),L:solve(L,'L',true)};
@@ -471,65 +511,237 @@ function textSprite(txt,color,size=64,bgc){
 }
 for(let m=24;m<=108;m+=12){const s=textSprite('C'+(m/12-1),'#6b4a52',44);s.scale.set(0.9,0.9,1);s.position.set(keyX(m),WTOP+0.02,-0.6);s.material.depthTest=true;scene.add(s)}
 
-// hands
+// ---------- anatomical hand ----------
 const FCOL=['','#ff6b6b','#ffa94d','#ffe066','#69db7c','#5cb8ff'].map(c=>c&&new THREE.Color(c));
-const skin=new THREE.MeshStandardMaterial({color:0xe9c4a8,roughness:0.6});
-const OFF=[0,0,1,2,3,4]; // natural spacing in white keys from thumb
-const TZW=[0,-0.6,-1.5,-1.9,-1.6,-1.1],TZB=[0,-2.6,-3.4,-3.7,-3.5,-3.1];
-const cylG=new THREE.CylinderGeometry(1,1,1,12);cylG.translate(0,0.5,0);
+const V3=THREE.Vector3;
+// bone lengths in white-key widths (1 = 2.35 cm). thumb: [MC, P1, P2]; fingers: [MC, P1, P2, P3]
+const BONE=[null,[2.0,1.35,1.0],[2.9,1.7,1.0,0.7],[2.7,1.9,1.15,0.77],[2.5,1.8,1.1,0.73],[2.25,1.45,0.8,0.65]];
+const RAD=[null,[0.44,0.4,0.36],[0.4,0.37,0.33,0.3],[0.41,0.38,0.34,0.31],[0.38,0.35,0.32,0.29],[0.34,0.31,0.28,0.26]];
+// MCP head and carpal base offsets from the middle-finger MCP (right hand; x mirrored for left)
+const MCPO=[null,null,[-0.9,0,0.05],[0,0.06,-0.12],[0.82,-0.02,0],[1.58,-0.2,0.32]];
+const BASEO=[null,[-0.85,-0.8,2.25],[-0.45,-0.3,2.85],[0,-0.28,2.75],[0.42,-0.3,2.55],[0.8,-0.4,2.4]];
+const TIPX=[0,-2.05,-1,0,1,2];          // relaxed fingertip x offset (white keys) from the middle finger
+const REACH=[0,0.5,2.1,2.4,2.2,1.6];    // relaxed fingertip distance in front of the knuckle row
+const PIPK=0.7;                          // DIP flexion ≈ 0.7 × PIP flexion (tendon coupling)
+const cylG=new THREE.CylinderGeometry(0.86,1,1,16,1);cylG.translate(0,0.5,0);
+const thinG=new THREE.CylinderGeometry(1,1,1,8,1);thinG.translate(0,0.5,0);
+const sphG=new THREE.SphereGeometry(1,20,14);
+const skinMat=new THREE.MeshStandardMaterial({color:0xe7bfa0,roughness:0.55,metalness:0});
+const boneMat=new THREE.MeshStandardMaterial({color:0xf3ead6,roughness:0.5});
+const MUS0=new THREE.Color(0x9c2f3c),MUS1=new THREE.Color(0xff2a2a),TEN0=new THREE.Color(0xe9dfcc),TEN1=new THREE.Color(0xff8c2e);
+const upV=new V3(0,1,0),tmpV=new V3();
+function placeSeg(m,a,b,r){tmpV.subVectors(b,a);const len=tmpV.length()||1e-4;m.position.copy(a);m.scale.set(r,len,r);m.quaternion.setFromUnitVectors(upV,tmpV.multiplyScalar(1/len))}
+function placeBlob(m,a,b,w,t){ // ellipsoid along a→b, width w, thickness t
+  tmpV.subVectors(b,a);const len=tmpV.length()||1e-4;m.position.addVectors(a,b).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(upV,tmpV.multiplyScalar(1/len));m.scale.set(w,len/2,t);
+}
+// planar chain IK: lengths L, distance D, elevation angle psi → absolute segment angles
+function chainShape(L,p){let x=0,y=0;const a=[0,-p,-(1+PIPK)*p];for(let i=0;i<L.length;i++){x+=L[i]*Math.cos(a[i]);y+=L[i]*Math.sin(a[i])}return [Math.hypot(x,y),Math.atan2(y,x)]}
+function solveChain(L,D,psi){
+  const PMAX=1.65;let p;
+  if(D>=chainShape(L,0)[0])p=0;else if(D<=chainShape(L,PMAX)[0])p=PMAX;
+  else{let lo=0,hi=PMAX;for(let i=0;i<24;i++){const m=(lo+hi)/2;if(chainShape(L,m)[0]>D)lo=m;else hi=m}p=(lo+hi)/2}
+  const b=psi-chainShape(L,p)[1];
+  return {ang:[b,b-p,b-(1+PIPK)*p].slice(0,L.length),p};
+}
+function chainPts(M,T,L){
+  const dx=T.x-M.x,dy=T.y-M.y,dz=T.z-M.z,hz=Math.hypot(dx,dz)||1e-6;
+  const u=new V3(dx/hz,0,dz/hz),D=Math.hypot(hz,dy),psi=Math.atan2(dy,hz);
+  const {ang,p}=solveChain(L,D,psi);
+  const pts=[M.clone()];let P=M.clone();
+  ang.forEach((a,i)=>{P=P.clone().addScaledVector(u,L[i]*Math.cos(a));P.y+=L[i]*Math.sin(a);pts.push(P)});
+  return {pts,u,ang,p};
+}
+function mk(geo,mat,parent,shadow){const m=new THREE.Mesh(geo,mat);if(shadow)m.castShadow=true;parent.add(m);return m}
 function makeHand(h){
   const grp=new THREE.Group();scene.add(grp);
-  const palm=new THREE.Mesh(new THREE.SphereGeometry(1,24,16),skin);palm.scale.set(2.5,0.55,1.7);palm.castShadow=true;grp.add(palm);
+  const G={skin:new THREE.Group(),bone:new THREE.Group(),mus:new THREE.Group(),ten:new THREE.Group()};
+  Object.values(G).forEach(g=>grp.add(g));
+  const musMat=()=>new THREE.MeshStandardMaterial({color:MUS0.clone(),roughness:0.6,emissive:0x000000,transparent:true,opacity:0.92});
+  const tenMat=()=>new THREE.MeshStandardMaterial({color:TEN0.clone(),roughness:0.35,emissive:0x000000});
   const f=[null];
   for(let i=1;i<=5;i++){
-    const r=i===1?0.3:i===5?0.22:0.25;
-    const seg1=new THREE.Mesh(cylG,skin),seg2=new THREE.Mesh(cylG,skin);
-    [seg1,seg2].forEach(s=>{s.castShadow=true;grp.add(s)});
-    const j=new THREE.Mesh(new THREE.SphereGeometry(r,12,10),skin);grp.add(j);
-    const tip=new THREE.Mesh(new THREE.SphereGeometry(r*1.05,16,12),new THREE.MeshStandardMaterial({color:FCOL[i],roughness:0.4,emissive:FCOL[i],emissiveIntensity:0.15}));
-    tip.castShadow=true;grp.add(tip);
-    const lab=textSprite(String(i),'#1a0610',78,'#'+FCOL[i].getHexString());lab.scale.set(0.75,0.75,1);grp.add(lab);
-    f.push({r,seg1,seg2,j,tip,lab,pos:new THREE.Vector3(),tgt:new THREE.Vector3(),kn:new THREE.Vector3(),knT:new THREE.Vector3(),down:false});
+    const n=BONE[i].length,F={i,n,pos:new V3(),tgt:new V3(),down:false,assigned:false,yaw:0};
+    // skin: palm part for fingers is covered by palm blobs, thumb MC gets its own (thenar) blob
+    F.skinSeg=[];for(let s=(i===1?0:1);s<n;s++)F.skinSeg[s]=mk(cylG,skinMat,G.skin,true);
+    F.skinJ=[];for(let s=1;s<n;s++)F.skinJ[s]=mk(sphG,skinMat,G.skin,true);
+    F.pad=mk(sphG,skinMat,G.skin,true);
+    F.nail=mk(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:FCOL[i],roughness:0.25,emissive:FCOL[i],emissiveIntensity:0.2}),grp,false);
+    F.bones=[];F.knobs=[];
+    for(let s=0;s<n;s++){F.bones[s]=mk(thinG,boneMat,G.bone);F.knobs[s]=mk(sphG,boneMat,G.bone)}
+    F.tip=mk(sphG,boneMat,G.bone);
+    F.flex=[];F.ext=[];F.flexMat=tenMat();F.extMat=tenMat();
+    for(let s=0;s<n+1;s++){F.flex[s]=mk(thinG,F.flexMat,G.ten);F.ext[s]=mk(thinG,F.extMat,G.ten)}
+    F.lab=textSprite(String(i),'#1a0610',78,'#'+FCOL[i].getHexString());F.lab.scale.set(0.7,0.7,1);grp.add(F.lab);
+    f.push(F);
   }
+  const palm=[2,3,4,5].map(()=>mk(sphG,skinMat,G.skin,true));
+  const heel=mk(sphG,skinMat,G.skin,true),fore=mk(cylG,skinMat,G.skin,true);
+  const carp=[];for(let c=0;c<8;c++)carp.push(mk(sphG,boneMat,G.bone));
+  const radius=mk(thinG,boneMat,G.bone),ulna=mk(thinG,boneMat,G.bone);
+  const M={flexF:musMat(),extF:musMat(),thenar:musMat(),hypo:musMat(),web:musMat(),io:[musMat(),musMat(),musMat()]};
+  const mus={flexF:mk(sphG,M.flexF,G.mus),extF:mk(sphG,M.extF,G.mus),thenar:mk(sphG,M.thenar,G.mus),hypo:mk(sphG,M.hypo,G.mus),
+    web:mk(sphG,M.web,G.mus),io:M.io.map(m=>mk(sphG,m,G.mus))};
   const tag=textSprite(h==='R'?'右':'左','#f6eee2',64);tag.scale.set(1.2,1.2,1);grp.add(tag);
-  return {h,grp,palm,f,tag,anchor:null,anchorT:30,vis:0};
+  return {h,grp,G,f,palm,heel,fore,carp,radius,ulna,mus,M,tag,
+    anchor:null,anchorT:30,mz:1,mzT:1,my:2.5,myT:2.5,vis:0,load:{}};
 }
 const H={R:makeHand('R'),L:makeHand('L')};
 H.R.anchorT=whiteIdx[64];H.L.anchorT=whiteIdx[52];
-const tmpV=new THREE.Vector3(),up=new THREE.Vector3(0,1,0);
-function placeSeg(m,a,b,r){tmpV.subVectors(b,a);const len=tmpV.length();m.position.copy(a);m.scale.set(r,len,r);m.quaternion.setFromUnitVectors(up,tmpV.normalize())}
 
-// compute target pose for a hand at time t
+let VIEW='skin';
+function setLook(v){
+  VIEW=v;tog(['lkSkin','lkMus','lkBone'],{skin:'lkSkin',mus:'lkMus',bone:'lkBone'}[v]);
+  const see=v!=='skin';
+  skinMat.transparent=see;skinMat.opacity=see?0.16:1;skinMat.depthWrite=!see;skinMat.needsUpdate=true;
+  for(const hd of Object.values(H)){hd.G.mus.visible=v==='mus';hd.G.ten.visible=see;hd.G.bone.visible=v==='bone'}
+}
+
+// target pose for a hand at the current time
 function pose(h){
   const hd=H[h],ev=S[h],res=cur()[h];
   let idx=-1;for(let i=0;i<ev.length;i++){if(ev[i].t<=S.t+1e-6)idx=i;else break}
   const dir=h==='R'?1:-1;
   let assign={},pressed=false;
-  if(idx>=0){
-    const e=ev[idx];pressed=S.t<e.t+e.dur*0.92;
-    // if the hand is resting (event long finished), stay hovering over last notes
-    e.notes.forEach((m,k)=>assign[res.fing[idx][k]]=m);
-  }else if(ev.length){ev[0].notes.forEach((m,k)=>assign[res.fing[0][k]]=m)}
-  const fs=Object.keys(assign).map(Number);
-  if(fs.length){
-    let s=0;fs.forEach(f=>s+=keyX(assign[f])-dir*OFF[f]);
-    hd.anchorT=s/fs.length;
-  }
+  if(idx>=0){const e=ev[idx];pressed=S.t<e.t+e.dur*0.92;e.notes.forEach((m,k)=>assign[res.fing[idx][k]]=m)}
+  else if(ev.length){ev[0].notes.forEach((m,k)=>assign[res.fing[0][k]]=m)}
+  const fs=Object.keys(assign).map(Number).sort((a,b)=>a-b);
+  if(fs.length){let s=0;fs.forEach(f=>s+=keyX(assign[f])-dir*TIPX[f]);hd.anchorT=s/fs.length}
+  // black keys pull the whole hand in towards the fallboard, a thumb on a black key even more
+  const thumbBlk=assign[1]!=null&&isBlack(assign[1]),anyBlk=fs.some(f=>f!==1&&isBlack(assign[f]));
+  hd.mzT=thumbBlk?-1.6:anyBlk?-0.3:1.0;
+  hd.myT=WTOP+2.0+(anyBlk||thumbBlk?0.3:0);
   hd.vis=ev.length?1:0;
   for(let i=1;i<=5;i++){
-    const F=hd.f[i];
-    const nat=hd.anchorT+dir*OFF[i]*1.05;
-    F.knT.set(hd.anchorT+dir*(i===1?-0.35:OFF[i]*0.95),i===1?1.55:2.25,i===1?1.7:0.9);
-    if(assign[i]!=null){
-      const m=assign[i],blk=isBlack(m);
-      F.down=pressed;
-      F.tgt.set(keyX(m),(blk?BTOP:WTOP)+F.r+(pressed?-0.12:0.75),blk?TZB[i]:TZW[i]);
+    const F=hd.f[i];F.assigned=assign[i]!=null;
+    const mcpZ=hd.mzT+(i===1?0:MCPO[i][2]);
+    if(F.assigned){
+      const m=assign[i],blk=isBlack(m);F.down=pressed;
+      const r=RAD[i][RAD[i].length-1];
+      const z=blk?Math.max(-5.6,Math.min(-2.6,mcpZ-REACH[i]+0.2)):Math.max(-5.4,Math.min(-0.5,mcpZ-REACH[i]));
+      F.tgt.set(keyX(m),(blk?BTOP:WTOP)+r+(pressed?-0.14:0.7),z);
     }else{
       F.down=false;
-      F.tgt.set(nat,WTOP+F.r+1.0,TZW[i]+0.2);
+      let x=hd.anchorT+dir*TIPX[i]*0.95;
+      const lo=fs.filter(f=>f<i).pop(),hi=fs.find(f=>f>i);
+      if(lo!=null&&hi!=null){const xl=keyX(assign[lo]),xh=keyX(assign[hi]);x=xl+(xh-xl)*(i-lo)/(hi-lo)}
+      else if(lo!=null)x=keyX(assign[lo])+dir*(i-lo)*0.95;
+      else if(hi!=null)x=keyX(assign[hi])-dir*(hi-i)*0.95;
+      F.tgt.set(x,WTOP+1.05+(i===4?0.1:0),mcpZ-REACH[i]+0.3);
     }
   }
   return idx;
+}
+const clamp01=x=>Math.max(0,Math.min(1,x));
+function updateHand(hd,k){
+  const dir=hd.h==='R'?1:-1;
+  hd.mz+=(hd.mzT-hd.mz)*k;hd.my+=(hd.myT-hd.my)*k;
+  const O=new V3(hd.anchor,hd.my,hd.mz);
+  const at=o=>new V3(O.x+dir*o[0],O.y+o[1],O.z+o[2]);
+  const W=at([0.05,-0.45,3.4]),E=W.clone().add(new V3(dir*1.2,-1.4,8));
+  const L={};
+  for(let i=1;i<=5;i++){
+    const F=hd.f[i],B=BONE[i],R=RAD[i];
+    if(!F.init){F.pos.copy(F.tgt);F.init=1}
+    F.pos.lerp(F.tgt,Math.min(1,k*1.5));
+    let pts,u;
+    if(i===1){
+      const C=at(BASEO[1]);
+      const rest=new V3(-0.38*dir,-0.42,-0.82).normalize(),toT=F.pos.clone().sub(C).normalize();
+      const mcp=C.clone().addScaledVector(rest.multiplyScalar(0.55).add(toT.multiplyScalar(0.45)).normalize(),B[0]);
+      const ch=chainPts(mcp,F.pos,B.slice(1));pts=[C,...ch.pts];u=ch.u;
+      F.cross=dir*(F.pos.x-at(MCPO[2]).x); // >0: thumb tip has passed under the index knuckle
+    }else{
+      const base=at(BASEO[i]),M=at(MCPO[i]);
+      const ch=chainPts(M,F.pos,B.slice(1));pts=[base,...ch.pts];u=ch.u;
+      F.yaw=Math.atan2(u.x,-u.z)*dir*180/Math.PI; // + = towards the little finger
+      F.flexion=ch.p;
+    }
+    F.pts=pts;
+    const side=new V3().crossVectors(u,upV).normalize();
+    const nrm=[];for(let s=0;s<pts.length-1;s++){const t=pts[s+1].clone().sub(pts[s]).normalize();nrm[s]=new V3().crossVectors(side,t).normalize()}
+    // skin, bones
+    for(let s=0;s<F.n;s++){
+      const a=pts[s],b=pts[s+1];
+      if(F.skinSeg[s])placeSeg(F.skinSeg[s],a,b,R[s]);
+      if(F.skinJ[s]){F.skinJ[s].position.copy(a);F.skinJ[s].scale.setScalar(R[s]*1.06)}
+      placeSeg(F.bones[s],a.clone().lerp(b,0.06),b.clone().lerp(a,0.08),R[s]*(s===0?0.28:0.3));
+      F.knobs[s].position.copy(b.clone().lerp(a,0.05));F.knobs[s].scale.setScalar(R[s]*0.42);
+    }
+    const tip=pts[pts.length-1],last=nrm[nrm.length-1];
+    F.pad.position.copy(tip);F.pad.scale.setScalar(R[R.length-1]*1.02);
+    F.tip.position.copy(tip);F.tip.scale.setScalar(R[R.length-1]*0.3);
+    const dseg=pts[pts.length-1].clone().sub(pts[pts.length-2]);
+    F.nail.position.copy(tip.clone().addScaledVector(dseg,-0.35).addScaledVector(last,R[R.length-1]*0.88));
+    F.nail.quaternion.setFromUnitVectors(upV,last);F.nail.rotateY(0);
+    F.nail.scale.set(R[R.length-1]*1.15,0.05,R[R.length-1]*1.15);
+    F.nail.lookAt(F.nail.position.clone().add(dseg));F.nail.scale.set(R[R.length-1]*1.15,0.06,R[R.length-1]*1.25);
+    F.lab.position.set(tip.x,tip.y+0.9,tip.z+0.25);
+    // tendons: flexor along the palmar side, extensor along the back, from the forearm to the last phalanx
+    const fl=[W.clone().addScaledVector(upV,-0.25)],ex=[W.clone().addScaledVector(upV,0.3)];
+    for(let s=0;s<pts.length;s++){
+      const nn=nrm[Math.min(s,nrm.length-1)],r=R[Math.min(s,R.length-1)];
+      if(s===pts.length-1){fl.push(pts[s].clone().addScaledVector(nn,-r*0.5).addScaledVector(dseg.clone().normalize(),-r*0.6));ex.push(pts[s].clone().addScaledVector(nn,r*0.55).addScaledVector(dseg.clone().normalize(),-r*0.9));continue}
+      fl.push(pts[s].clone().addScaledVector(nn,-r*0.62));ex.push(pts[s].clone().addScaledVector(nn,r*0.66));
+    }
+    for(let s=0;s<F.flex.length;s++){
+      if(s<fl.length-1){placeSeg(F.flex[s],fl[s],fl[s+1],0.055);F.flex[s].visible=true}else F.flex[s].visible=false;
+      if(s<ex.length-1){placeSeg(F.ext[s],ex[s],ex[s+1],0.045);F.ext[s].visible=true}else F.ext[s].visible=false;
+    }
+  }
+  // palm, heel of hand, forearm
+  [2,3,4,5].forEach((i,j)=>placeBlob(hd.palm[j],hd.f[i].pts[0],hd.f[i].pts[1],0.52,0.4));
+  const P=hd.f,mid=(a,b,t=0.5)=>a.clone().lerp(b,t);
+  placeBlob(hd.heel,mid(P[3].pts[0],W,0.2),mid(P[2].pts[1],P[5].pts[1],0.5).lerp(W,0.85),1.55,0.55);
+  placeSeg(hd.fore,E,W,0.95);
+  hd.carp.forEach((c,j)=>{const t=(j%4)/3,row=j<4?0.25:0.55;c.position.copy(mid(P[2].pts[0],P[5].pts[0],t).lerp(W,row));c.scale.setScalar(0.22)});
+  placeSeg(hd.radius,E.clone().add(new V3(-dir*0.3,0,0)),W.clone().add(new V3(-dir*0.35,0,0)),0.13);
+  placeSeg(hd.ulna,E.clone().add(new V3(dir*0.3,0,0)),W.clone().add(new V3(dir*0.4,0,0)),0.11);
+  // muscle bellies
+  const mu=hd.mus;
+  placeBlob(mu.flexF,E.clone().lerp(W,0.35).add(new V3(0,-0.3,0)),E.clone().lerp(W,0.9).add(new V3(0,-0.3,0)),0.5,0.38);
+  placeBlob(mu.extF,E.clone().lerp(W,0.3).add(new V3(0,0.5,0)),E.clone().lerp(W,0.85).add(new V3(0,0.5,0)),0.48,0.34);
+  placeBlob(mu.thenar,P[1].pts[0],P[1].pts[1],0.55,0.42);
+  placeBlob(mu.hypo,P[5].pts[0].clone().add(new V3(dir*0.25,-0.1,0)),P[5].pts[1].clone().add(new V3(dir*0.2,-0.15,0.3)),0.38,0.32);
+  placeBlob(mu.web,P[1].pts[1].clone().lerp(P[1].pts[0],0.3),P[2].pts[1].clone().lerp(P[2].pts[0],0.45),0.25,0.22);
+  [2,3,4].forEach((i,j)=>placeBlob(mu.io[j],mid(P[i].pts[0],P[i+1].pts[0]).add(new V3(0,0.12,0)),mid(P[i].pts[1],P[i+1].pts[1]).add(new V3(0,0.12,0)),0.17,0.16));
+  hd.tag.position.set(W.x,W.y+1.6,W.z);
+  // muscle load model (0–1)
+  const pr=i=>P[i].assigned&&P[i].down;
+  const ld={},why={};
+  let flexMax=0,extMax=0;
+  for(let i=1;i<=5;i++){
+    const fx=pr(i)?0.75:P[i].assigned?0.3:0.1;
+    let ex=!P[i].assigned?0.2:pr(i)?0.1:0.45;
+    if(i===4&&!pr(4)&&pr(3)&&pr(5)){ex=0.95;why.ext='4 指的伸肌腱和 3、5 指的連在一起（腱間結合），兩邊按著時抬 4 指特別吃力'}
+    else if(i===4&&!pr(4)&&(pr(3)||pr(5))&&P[4].assigned){ex=Math.max(ex,0.6);why.ext=why.ext||'4 指要從按住的鄰指旁邊抬起來'}
+    P[i].flexMat.color.copy(TEN0).lerp(TEN1,fx);P[i].extMat.color.copy(TEN0).lerp(TEN1,ex);
+    flexMax=Math.max(flexMax,fx);extMax=Math.max(extMax,ex);
+  }
+  ld.flex=flexMax;ld.ext=extMax;
+  const spread=[2,3,4].map(i=>Math.abs((P[i+1].yaw||0)-(P[i].yaw||0)));
+  ld.io=Math.max(...spread.map(d=>clamp01((d-14)/30)));
+  if(ld.io>0.4)why.io=`手指之間張開 ${Math.round(Math.max(...spread))}°`;
+  const web=Math.abs(P[1].pos.x-P[2].pos.x);
+  ld.web=clamp01((web-2.2)/3.5);if(ld.web>0.4)why.web=`拇指和食指撐開 ${web.toFixed(1)} 個白鍵寬`;
+  const cr=P[1].cross||0;
+  ld.thenar=Math.max(pr(1)?0.45:0.12,cr>-0.2?clamp01(0.55+cr*0.35):0);
+  if(cr>-0.2&&P[1].assigned)why.thenar='拇指從手掌下面穿過去';
+  ld.hypo=Math.max(pr(5)?0.45:0.1,clamp01((Math.abs(P[5].pos.x-P[4].pos.x)-1.6)/2));
+  const span=Math.abs(P[1].pos.x-P[5].pos.x);
+  ld.span=span;
+  const paint=(m,v)=>{m.color.copy(MUS0).lerp(MUS1,v);m.emissive.setRGB(0.55*v,0.05*v,0.03*v)};
+  paint(hd.M.flexF,ld.flex);paint(hd.M.extF,ld.ext);paint(hd.M.thenar,ld.thenar);paint(hd.M.hypo,ld.hypo);paint(hd.M.web,ld.web);
+  hd.M.io.forEach((m,j)=>paint(m,clamp01((spread[j]-14)/30)));
+  hd.load=ld;hd.why=why;
+}
+const MUSNAME={flex:'指屈肌（FDS / FDP）',ext:'指伸肌（EDC）',io:'骨間肌',web:'虎口（拇收肌、第一背側骨間肌）',thenar:'大魚際肌（拇指）',hypo:'小魚際肌（小指）'};
+const MUSWHY={flex:'正在按鍵',ext:'手指抬起',io:'手指張開',web:'拇指撐開',thenar:'拇指在出力',hypo:'小指在出力'};
+function loadText(hd){
+  const L=hd.load;if(!L||L.flex==null)return '';
+  const top=Object.keys(MUSNAME).map(k=>[k,L[k]]).sort((a,b)=>b[1]-a[1])[0];
+  const pct=Math.round(top[1]*100);
+  return `${hd.h==='R'?'右':'左'}手最吃力：<b class="lv${pct>=70?2:pct>=45?1:0}">${MUSNAME[top[0]]} ${pct}%</b>（${(hd.why&&hd.why[top[0]])||MUSWHY[top[0]]}）　拇指到小指 ${L.span.toFixed(1)} 鍵寬`;
 }
 const pressedKeys=new Map();
 function frameUpdate_(force){
@@ -551,7 +763,7 @@ function frameUpdate_(force){
   const parts=[];
   for(const h of ['R','L']){const ev=S[h];let idx=-1;ev.forEach((e,i)=>{if(e.t<=S.t+1e-6)idx=i});
     if(idx>=0){const res=cur()[h];parts.push(`${h==='R'?'右':'左'}：${ev[idx].notes.map(nm).join('+')} <b>${res.fing[idx].join('')}</b>`)}}
-  $('hud').innerHTML=parts.join('　')||'按「播放」或點下方任一格';
+  $('hudNotes').innerHTML=parts.join('　')||'按「播放」或點下方任一格';
 }
 frameUpdate=frameUpdate_;
 
@@ -584,7 +796,7 @@ canvas.addEventListener('pointerup',e=>{
 function resize(){const w=canvas.clientWidth,h=canvas.clientHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
 const ro=new ResizeObserver(resize);ro.observe(canvas);
 
-let last=performance.now(),camX=null;
+let last=performance.now(),camX=null,hudT=0;
 function loop(now){
   const dt=Math.min(0.05,(now-last)/1000);last=now;
   if(S.playing){
@@ -597,22 +809,9 @@ function loop(now){
     const hd=H[h];hd.grp.visible=!!hd.vis;
     if(hd.anchor==null)hd.anchor=hd.anchorT;
     hd.anchor+=(hd.anchorT-hd.anchor)*k;
-    const dir=h==='R'?1:-1;
-    for(let i=1;i<=5;i++){
-      const F=hd.f[i];
-      if(!F.init){F.pos.copy(F.tgt);F.kn.copy(F.knT);F.init=1}
-      F.pos.lerp(F.tgt,Math.min(1,k*1.4));F.kn.lerp(F.knT,k);
-      const mid=tmpV.clone().lerpVectors(F.kn,F.pos,0.5);mid.y+=i===1?0.35:0.7;
-      F.j.position.copy(mid);
-      placeSeg(F.seg1,F.kn,mid,F.r*1.1);placeSeg(F.seg2,mid,F.pos,F.r);
-      F.tip.position.copy(F.pos);
-      F.lab.position.set(F.pos.x,F.pos.y+0.75,F.pos.z+0.2);
-      F.tip.material.emissiveIntensity=F.down?0.7:0.12;
-    }
-    hd.palm.position.set((hd.f[2].kn.x+hd.f[5].kn.x)/2,2.15,2.6);
-    hd.palm.rotation.z=dir*-0.08;
-    hd.tag.position.set(hd.palm.position.x,3.2,3.4);
+    updateHand(hd,k);
   }
+  if(now-hudT>180){hudT=now;$('hudLoad').innerHTML=['R','L'].filter(h=>H[h].vis).map(h=>loadText(H[h])).join('<br>')}
   for(const m in keys){
     const K=keys[m],u=K.userData,f=pressedKeys.get(+m);
     const tgt=f?-0.16:0;u.down+=(tgt-u.down)*Math.min(1,k*1.6);
@@ -633,6 +832,8 @@ function loop(now){
   renderer.render(scene,cam);
   requestAnimationFrame(loop);
 }
+$('lkSkin').onclick=()=>setLook('skin');$('lkMus').onclick=()=>setLook('mus');$('lkBone').onclick=()=>setLook('bone');
+setLook('skin');
 analyze();
 setView('follow');camX=null;
 requestAnimationFrame(loop);
