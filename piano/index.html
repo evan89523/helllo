@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>佩脫拉克十四行詩 3D 指法模型</title>
-<meta name="claude:search" content="一個互動 3D 鋼琴指法模型：輸入左右手的音符，頁面會用動態規劃算出較順的指法，並用有骨骼、肌腱和肌肉的 3D 手在鍵盤上播放，可切換皮膚、肌肉、骨骼檢視。內建李斯特 Sonetto 104 的四段裝飾奏。可以比較自己的指法和建議指法的難度、找出最卡的轉換。適合練習李斯特等高難度鋼琴曲的經過句、八度與分解和弦。">
+<meta name="claude:search" content="一個互動 3D 鋼琴指法模型：輸入左右手的音符，頁面會用動態規劃算出較順的指法，並用有骨骼、肌腱和肌肉的 3D 手在鍵盤上播放，可切換皮膚、肌肉、骨骼檢視，手腕會旋前旋後、跟著前臂角度轉動，也能自動把音分配給兩手。內建李斯特 Sonetto 104 的四段裝飾奏。可以比較自己的指法和建議指法的難度、找出最卡的轉換。適合練習李斯特等高難度鋼琴曲的經過句、八度與分解和弦。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600;900&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -147,12 +147,14 @@ footer{max-width:1240px;margin:0 auto;padding:10px 16px 40px;color:var(--mute);f
     <select id="preset"></select>
   </div>
   <p class="note" id="presetNote"></p>
+  <p class="note" id="splitNote"></p>
   <div class="ed">
     <div><label for="inR">右手</label><textarea id="inR" spellcheck="false"></textarea></div>
     <div><label for="inL">左手</label><textarea id="inL" spellcheck="false"></textarea></div>
   </div>
   <div class="acts">
     <button id="go" type="button" class="on">分析並播放</button>
+    <button id="split" type="button">自動分配兩手</button>
     <span class="sp note">輸入目標：</span>
     <div class="seg" role="group" aria-label="點琴鍵輸入到哪一手">
       <button id="tgR" type="button" class="on">右手</button>
@@ -196,21 +198,21 @@ footer{max-width:1240px;margin:0 auto;padding:10px 16px 40px;color:var(--mute);f
 const SRC='音符取自 MAESTRO 資料集裡兩場 Sonetto 104 演奏的 MIDI（2008、2009 年國際鋼琴大賽），兩場對照後整理。分手和節奏是依演奏推斷的，練之前請對照樂譜確認。';
 const PRESETS=[
  {name:'裝飾奏 A：上行六度雙音',cad:1,bpm:60,orig:200,short:'六度雙音（每組開頭偶有七度）一路往上爬三個八度，每組三個、沿著減七和弦往上移。',
-  note:'裝飾奏 A：上行六度雙音（兩場錄音約 2:30）。'+SRC+' 這段全部放在右手；有些人會讓左手接開頭幾組。原速大約 bpm 200。',
-  R:'A#3+G4*0.25 G3+E4*0.25 | D#4+B4*0.25 C#4+A#4*0.25 A#3+G4*0.25 | F#4+D#5*0.25 E4+C#5*0.25 C#4+A#4*0.25 | G#4+F#5*0.25 G4+E5*0.25 E4+C#5*0.25 | B4+G#5*0.25 A#4+G5*0.25 G4+E5*0.25 | D#5+B5*0.25 C#5+A#5*0.25 A#4+G5*0.25 | F#5+D#6*0.25 E5+C#6*0.25 C#5+A#5*0.25 | G#5+F#6*0.25 G5+E6*0.25 E5+C#6*0.25 | B5+G#6*0.25 A#5+G6*0.25 G5+E6*0.25 | D#6+B6*0.25 C#6+A#6*0.25 A#5+G6*0.25 | F#6+D#7*0.25 E6+C#7*0.25 C#6+A#6*1',
-  L:''},
+  note:'裝飾奏 A：上行六度雙音（兩場錄音約 2:30）。'+SRC+' 兩手分工是「自動分配兩手」算出來的：左手彈低音區的前兩組，右手接著往上爬。原速大約 bpm 200。',
+  R:'r*0.5 | r*0.75 F#4+D#5*0.25 E4+C#5*0.25 C#4+A#4*0.25 | G#4+F#5*0.25 G4+E5*0.25 E4+C#5*0.25 | B4+G#5*0.25 A#4+G5*0.25 G4+E5*0.25 | D#5+B5*0.25 C#5+A#5*0.25 A#4+G5*0.25 | F#5+D#6*0.25 E5+C#6*0.25 C#5+A#5*0.25 | G#5+F#6*0.25 G5+E6*0.25 E5+C#6*0.25 | B5+G#6*0.25 A#5+G6*0.25 G5+E6*0.25 | D#6+B6*0.25 C#6+A#6*0.25 A#5+G6*0.25 | F#6+D#7*0.25 E6+C#7*0.25 C#6+A#6',
+  L:'A#3+G4*0.25 G3+E4*0.25 | D#4+B4*0.25 C#4+A#4*0.25 A#3+G4*0.25 | r*0.75 | r*0.75 | r*0.75 | r*0.75 | r*0.75 | r*0.75 | r*0.75 | r*0.75'},
  {name:'裝飾奏 B：三個八度的琶音',cad:1,bpm:60,orig:160,short:'升 c 小調琶音衝上 E7，再用半音倚音一對一對滑下來。',
   note:'裝飾奏 B：琶音上行＋半音倚音下行（約 2:50）。'+SRC+' 原速大約 bpm 160。',
   R:'C#4*0.5 F#4*0.5 E4*0.5 D#4*0.5 E4*0.5 G#4*0.5 | C#5*0.25 D#5*0.25 E5*0.25 G#5*0.25 C#6*0.25 D#6*0.25 E6*0.25 G#6*0.25 C#7*0.25 D#7*0.25 E7*0.25 | C7*0.25 C#7*0.25 G6*0.25 G#6*0.25 D#6*0.25 E6*0.25 C6*0.25 C#6*0.25 G5*0.25 G#5*0.25 D#5*0.25 E5*0.25 C5*0.25 C#5*0.25 G4*0.25 G#4*0.25 | C#5*0.25 E5*0.25 G#5*0.25 C#6*1',
-  L:'C#2+G#3*3 | E3+C#4*0.75 G#3+E4*2 | r*0.25 E2*0.75 E3+C#4*0.75 G#3+E4*0.75 C#4+G#4*3.25'},
+  L:'C#2*0.5 G#3*2.5 | E3+C#4*0.75 G#3+E4*2 | r*0.25 E2*0.75 E3+C#4*0.75 G#3+E4*0.75 C#4+G#4*3.25'},
  {name:'裝飾奏 C：半音階三度下行＋顫音',cad:1,bpm:50,orig:180,short:'右手大三度雙音一路半音下行，接著三度雙音顫音。',
   note:'裝飾奏 C：半音階大三度下行接雙音顫音（約 3:10）。'+SRC+' 中段有幾組音只有一場錄得完整，是照半音下行的規律補上的。原速大約 bpm 180。',
   R:'A6+C#7*0.25 A#6+D7*0.25 B6+D#7*0.25 | A#6+D7*0.25 A6+C#7*0.25 G#6+C7*0.25 G6+B6*0.25 F#6+A#6*0.25 F6+A6*0.25 E6+G#6*0.25 D#6+G6*0.25 D6+F#6*0.25 C#6+F6*0.25 C6+E6*0.25 B5+D#6*0.25 A#5+D6*0.25 A5+C#6*0.25 G#5+C6*0.25 | A5+C#6*0.125 G#5+C6*0.125 A5+C#6*0.125 G#5+C6*0.125 A5+C#6*0.125 G#5+C6*0.125 A5+C#6*0.125 G#5+C6*0.125 A5+C#6*0.125 G#5+C6*0.125 A5+C#6*0.125 G#5+C6*0.125 A5+C#6*0.125 G#5+C6*0.125 A5+C#6*0.125 G#5+C6*0.125 A5+C#6*0.125 G#5+C6*0.125 A5+C#6*0.125 G#5+C6*0.125 A5+C#6*0.125 G#5+C6*0.125 A5+C#6*0.125 G#5+C6*0.125 A5+C#6*1',
   L:'r*0.75 B2*0.125 F#3*0.125 A3*0.125 D#4*7.375'},
  {name:'裝飾奏 D：三度、四度雙音下行',cad:1,bpm:55,orig:170,short:'三度和四度雙音交替、每組往下掉，從 G7 一路下到 G4。',
-  note:'裝飾奏 D：倚音型雙音下行（約 3:45）。'+SRC+' 左手第二組兩場錄音不同（E3 或 G3），這裡用 E3。原速大約 bpm 170。',
-  R:'B6*0.5 | D#7+F#7*0.25 E7+G7*0.25 B6*0.25 | A#6+D#7*0.25 B6+E7*0.25 G6*0.25 | F#6+A#6*0.25 G6+B6*0.25 E6*0.25 | D#6+F#6*0.25 E6+G6*0.25 B5*0.25 | A#5+D#6*0.25 B5+E6*0.25 G5*0.25 | B5+D6*0.25 C6+D#6*0.25 G5*0.25 | F#5+B5*0.25 G5+C6*0.25 D#5*0.25 | D5+F#5*0.25 D#5+G5*0.25 C5*0.25 | B4+D5*0.25 C5+D#5*0.25 G4*0.25 | F#4+B4*0.25 G4+C5*0.25 D#4*0.25 | D4+F#4*0.25 D#4+G4*1',
-  L:'r*0.5 E2*1.25 E3*0.25 E4*0.25 B4*1.75 C2*1.5 D#3*0.25 C4*2.5 G1*1'},
+  note:'裝飾奏 D：倚音型雙音下行（約 3:45）。'+SRC+' 左手第二組兩場錄音不同（E3 或 G3），這裡用 E3。快到底的那組雙音由左手接過去，這是模型的分手建議。原速大約 bpm 170。',
+  R:'B6*0.5 | D#7+F#7*0.25 E7+G7*0.25 B6*0.25 | A#6+D#7*0.25 B6+E7*0.25 G6*0.25 | F#6+A#6*0.25 G6+B6*0.25 E6*0.25 | D#6+F#6*0.25 E6+G6*0.25 B5*0.25 | A#5+D#6*0.25 B5+E6*0.25 G5*0.25 | B5+D6*0.25 C6+D#6*0.25 G5*0.25 | F#5+B5*0.25 G5+C6*0.25 D#5*0.25 | D5+F#5*0.25 D#5+G5*0.25 C5*0.25 | B4+D5*0.25 C5+D#5*0.25 G4*0.25 | r*0.75 D4+F#4*0.25 D#4+G4',
+  L:'r*0.5 E2*1.25 | E3*0.25 | E4*0.25 B4*1.75 | C2*1.5 | D#3*0.25 | C4*2.5 | F#4+B4*0.25 G4+C5*0.25 D#4*0.25 | r*0.25 G1'},
  {name:'E 大調音階（兩個八度）',note:'技巧型態練習（不是樂譜原文）。第 104 號是 E 大調，先把這個調的跨指練穩。',
   R:'E4*0.5 F#4*0.5 G#4*0.5 A4*0.5 B4*0.5 C#5*0.5 D#5*0.5 E5*0.5 | F#5*0.5 G#5*0.5 A5*0.5 B5*0.5 C#6*0.5 D#6*0.5 E6 | D#6*0.5 C#6*0.5 B5*0.5 A5*0.5 G#5*0.5 F#5*0.5 E5*0.5 D#5*0.5 | C#5*0.5 B4*0.5 A4*0.5 G#4*0.5 F#4*0.5 E4*1.5',
   L:'E3*0.5 F#3*0.5 G#3*0.5 A3*0.5 B3*0.5 C#4*0.5 D#4*0.5 E4*0.5 | F#4*0.5 G#4*0.5 A4*0.5 B4*0.5 C#5*0.5 D#5*0.5 E5 | D#5*0.5 C#5*0.5 B4*0.5 A4*0.5 G#4*0.5 F#4*0.5 E4*0.5 D#4*0.5 | C#4*0.5 B3*0.5 A3*0.5 G#3*0.5 F#3*0.5 E3*1.5'},
@@ -242,8 +244,9 @@ function parseNote(s){
   return m>=21&&m<=108?m:null;
 }
 function parseHand(txt,hand){
-  const ev=[];let t=0;
-  for(const tok of txt.replace(/\|/g,' ').split(/\s+/).filter(Boolean)){
+  const ev=[],bars=[];let t=0;
+  for(const tok of txt.replace(/\|/g,' | ').split(/\s+/).filter(Boolean)){
+    if(tok==='|'){bars.push(t);continue}
     const r=/^([^/*]+)(?:\/(\d+))?(?:\*(\d*\.?\d+))?$/.exec(tok);
     if(!r) throw `看不懂「${tok}」`;
     const dur=r[3]?+r[3]:1;
@@ -264,6 +267,7 @@ function parseHand(txt,hand){
   // mark rests as gaps
   const out=[];let gap=false;
   for(const e of ev){if(e.rest){gap=true;continue}e.gap=gap;gap=false;out.push(e)}
+  out.bars=bars;
   return out;
 }
 
@@ -318,7 +322,7 @@ function solve(events,hand,useLock){
     const orig=hand==='R'?e.notes.slice():e.notes.slice().reverse();
     let lock=null;
     if(useLock&&e.lock){lock=hand==='R'?e.lock.slice():e.lock.slice().reverse()}
-    return {orig,p:orig.map(m=>m*sgn),b:orig.map(isBlack),lock,gap:e.gap,dur:e.dur};
+    return {orig,p:orig.map(m=>m*sgn),b:orig.map(isBlack),lock,gap:e.gap,dur:e.dur,t:e.t};
   });
   const n=E.length;if(!n) return {fing:[],cost:[],why:[],total:0};
   const states=E.map(e=>{
@@ -351,7 +355,7 @@ function solve(events,hand,useLock){
     c/=cnt;
     // same finger reused on a different key across a chord change
     if(b.gap) c*=0.25;
-    c*=Math.max(0.3,Math.min(1,(0.25/Math.max(a.dur,0.05))**0.6));
+    c*=Math.max(0.3,Math.min(1,(0.25/Math.max(b.t-a.t,0.05))**0.6));
     return [c,why];
   };
   const D=[],P=[];
@@ -376,6 +380,76 @@ function solve(events,hand,useLock){
   // map back to original ascending order
   const fing=pick.map(s=>hand==='R'?s.slice():s.slice().reverse());
   return {fing,cost,why,total};
+}
+
+/* ---------- two-hand distribution ---------- */
+// merges both hands into one timeline, cuts it at the bar lines, and for each group tries
+// "keep as written", "all right hand" and "all left hand", keeping the cheapest overall path
+function mergeHands(R,L){
+  const all=[...R.map(e=>({...e,src:'R'})),...L.map(e=>({...e,src:'L'}))].sort((a,b)=>a.t-b.t);
+  const bars=[...new Set([0,...(R.bars||[]),...(L.bars||[])].map(x=>+x.toFixed(4)))].sort((a,b)=>a-b);
+  const groups=bars.map((b,i)=>({t0:b,t1:i<bars.length-1?bars[i+1]:1e9,ev:[]}));
+  for(const e of all){let g=groups.length-1;while(g>0&&e.t<groups[g].t0-1e-6)g--;groups[g].ev.push(e)}
+  return groups.filter(g=>g.ev.length);
+}
+// collapse events with the same onset into chords and cut overlaps, so one hand never holds two things at once
+function normalizeHand(evs){
+  const by=new Map();
+  for(const e of evs){const k=e.t.toFixed(4);if(!by.has(k))by.set(k,{t:e.t,dur:e.dur,notes:[],lock:null});const c=by.get(k);c.notes.push(...e.notes);c.dur=Math.max(c.dur,e.dur)}
+  const out=[...by.values()].sort((a,b)=>a.t-b.t);
+  out.forEach((e,i)=>{e.notes=[...new Set(e.notes)].sort((a,b)=>a-b);if(out[i+1])e.dur=Math.min(e.dur,out[i+1].t-e.t);e.gap=i>0&&out[i-1].t+out[i-1].dur<e.t-1e-6});
+  return out;
+}
+function playable(evs){return evs.every(e=>e.notes.length<=5&&e.notes[e.notes.length-1]-e.notes[0]<=14)}
+function groupCost(evs,hand,prev){
+  if(!evs.length)return 0;
+  if(!playable(evs))return 1e6;
+  const seq=prev?[{...prev,gap:false},...evs.map((e,i)=>i?e:{...e,gap:e.t>prev.t+prev.dur+1e-6})]:evs;
+  const r=solve(seq,hand,false);
+  let c=r.cost.slice(prev?1:0).reduce((a,b)=>a+b,0);
+  for(const e of evs)for(const m of e.notes){if(hand==='R'&&m<50)c+=1.5;if(hand==='L'&&m>74)c+=1.5}
+  return c;
+}
+function autoSplit(R,L){
+  const groups=mergeHands(R,L);
+  const OPT=['O','R','L'];
+  const assign=(g,o)=>{
+    const r=[],l=[];
+    for(const e of g.ev){const h=o==='O'?e.src:o;(h==='R'?r:l).push({...e,lock:o==='O'?e.lock:null})}
+    return {r:normalizeHand(r),l:normalizeHand(l)};
+  };
+  let layer=OPT.map(o=>({cost:0,last:{R:null,L:null},path:[]}));
+  groups.forEach((g,gi)=>{
+    layer=OPT.map(o=>{
+      const {r,l}=assign(g,o);let best=null;
+      for(const p of (gi?layer:[{cost:0,last:{R:null,L:null},path:[]}])){
+        let c=p.cost+groupCost(r,'R',p.last.R)+groupCost(l,'L',p.last.L);
+        // hands may not cross: right hand below the left hand at the same moment
+        for(const a of r)for(const b of l)if(a.t<b.t+b.dur-1e-6&&b.t<a.t+a.dur-1e-6&&a.notes[0]<b.notes[b.notes.length-1])c+=8;
+        if(gi&&p.path[p.path.length-1]!==o)c+=1.0;
+        if(!best||c<best.cost)best={cost:c,last:{R:r.length?r[r.length-1]:p.last.R,L:l.length?l[l.length-1]:p.last.L},path:[...p.path,o]};
+      }
+      return best;
+    });
+  });
+  const best=layer.reduce((a,b)=>b.cost<a.cost?b:a);
+  const outR=[],outL=[];
+  groups.forEach((g,i)=>{const {r,l}=assign(g,best.path[i]);outR.push({g:i,ev:r});outL.push({g:i,ev:l})});
+  return {groups,path:best.path,R:outR,L:outL};
+}
+function fmtDur(d){d=Math.round(d*1000)/1000;return d===1?'':'*'+d}
+function serialize(parts,groups){
+  const toks=[];let t=0;
+  parts.forEach((p,i)=>{
+    if(i)toks.push('|');
+    if(groups[i].t0>t+1e-6){toks.push('r'+fmtDur(groups[i].t0-t));t=groups[i].t0}
+    for(const e of p.ev){
+      if(e.t>t+1e-6){toks.push('r'+fmtDur(e.t-t));t=e.t}
+      const f=e.lock&&e.lock.length===e.notes.length?'/'+e.lock.join(''):'';
+      toks.push(e.notes.map(nm).join('+')+f+fmtDur(e.dur));t=e.t+e.dur;
+    }
+  });
+  return toks.join(' ').replace(/(\| )+\|/g,'|').replace(/^\| |\| ?$/g,'').trim();
 }
 
 /* ---------- state ---------- */
@@ -436,6 +510,16 @@ document.addEventListener('click',ev=>{const c=ev.target.closest('[data-h][data-
 
 /* ---------- controls ---------- */
 const tog=(ids,on)=>ids.forEach(id=>$(id).classList.toggle('on',id===on));
+$('split').onclick=()=>{
+  $('err').textContent='';
+  let R,L;try{R=parseHand($('inR').value,'R');L=parseHand($('inL').value,'L')}catch(e){$('err').textContent=e;return}
+  if(!R.length&&!L.length)return;
+  const sp=autoSplit(R,L);
+  $('inR').value=serialize(sp.R,sp.groups);$('inL').value=serialize(sp.L,sp.groups);
+  const n={O:0,R:0,L:0};sp.path.forEach(o=>n[o]++);
+  $('splitNote').textContent=`已重新分配：${sp.path.length} 段裡，${n.O} 段照原本、${n.R} 段全給右手、${n.L} 段全給左手（${sp.path.map(o=>({O:'原',R:'右',L:'左'})[o]).join(' ')}）。這是模型的建議，不一定是樂譜上的分法。`;
+  analyze();
+};
 $('go').onclick=()=>{analyze();ensureAudio();S.playing=true;$('play').textContent='❚❚ 暫停'};
 $('play').onclick=()=>{ensureAudio();S.playing=!S.playing;if(S.playing&&S.t>=S.end)S.t=0;$('play').textContent=S.playing?'❚❚ 暫停':'▶ 播放'};
 function boundaries(){return [...new Set([...S.R,...S.L].map(e=>+e.t.toFixed(4)))].sort((a,b)=>a-b)}
@@ -518,8 +602,9 @@ const V3=THREE.Vector3;
 const BONE=[null,[2.0,1.35,1.0],[2.9,1.7,1.0,0.7],[2.7,1.9,1.15,0.77],[2.5,1.8,1.1,0.73],[2.25,1.45,0.8,0.65]];
 const RAD=[null,[0.44,0.4,0.36],[0.4,0.37,0.33,0.3],[0.41,0.38,0.34,0.31],[0.38,0.35,0.32,0.29],[0.34,0.31,0.28,0.26]];
 // MCP head and carpal base offsets from the middle-finger MCP (right hand; x mirrored for left)
-const MCPO=[null,null,[-0.9,0,0.05],[0,0.06,-0.12],[0.82,-0.02,0],[1.58,-0.2,0.32]];
-const BASEO=[null,[-0.85,-0.8,2.25],[-0.45,-0.3,2.85],[0,-0.28,2.75],[0.42,-0.3,2.55],[0.8,-0.4,2.4]];
+const MCPO=[null,null,[-0.9,0.02,0.05],[0,0.14,-0.12],[0.82,0.02,0],[1.56,-0.3,0.32]];
+const BASEO=[null,[-0.8,-0.95,2.3],[-0.42,-0.36,2.85],[0,-0.3,2.75],[0.4,-0.36,2.55],[0.76,-0.5,2.4]];
+const WRISTO=[0.05,-0.45,3.4];
 const TIPX=[0,-2.05,-1,0,1,2];          // relaxed fingertip x offset (white keys) from the middle finger
 const REACH=[0,0.5,2.1,2.4,2.2,1.6];    // relaxed fingertip distance in front of the knuckle row
 const PIPK=0.7;                          // DIP flexion ≈ 0.7 × PIP flexion (tendon coupling)
@@ -584,7 +669,7 @@ function makeHand(h){
     web:mk(sphG,M.web,G.mus),io:M.io.map(m=>mk(sphG,m,G.mus))};
   const tag=textSprite(h==='R'?'右':'左','#f6eee2',64);tag.scale.set(1.2,1.2,1);grp.add(tag);
   return {h,grp,G,f,palm,heel,fore,carp,radius,ulna,mus,M,tag,
-    anchor:null,anchorT:30,mz:1,mzT:1,my:2.5,myT:2.5,vis:0,load:{}};
+    anchor:null,anchorT:30,mz:1,mzT:1,my:2.5,myT:2.5,roll:0,rollT:0,dev:0,devT:0,vis:0,load:{}};
 }
 const H={R:makeHand('R'),L:makeHand('L')};
 H.R.anchorT=whiteIdx[64];H.L.anchorT=whiteIdx[52];
@@ -612,6 +697,18 @@ function pose(h){
   hd.mzT=thumbBlk?-1.6:anyBlk?-0.3:1.0;
   hd.myT=WTOP+2.0+(anyBlk||thumbBlk?0.3:0);
   hd.vis=ev.length?1:0;
+  // forearm rotation: pronate onto the thumb side, supinate onto the little-finger side
+  if(fs.length){
+    const side=fs.reduce((a,f)=>a+(f-3)/2,0)/fs.length;     // -1 thumb … +1 little finger
+    const spanK=fs.length>1?Math.abs(keyX(assign[fs[fs.length-1]])-keyX(assign[fs[0]])):0;
+    hd.rollT=-side*0.42*(pressed?1:0.6)-0.06+(spanK>5?0.05:0);
+  }
+  // wrist deviation: lean the hand toward the next position in a run
+  const nx=ev[idx+1];
+  if(nx&&idx>=0&&nx.t-ev[idx].t<1.01){
+    const c0=ev[idx].notes.reduce((a,m)=>a+keyX(m),0)/ev[idx].notes.length,c1=nx.notes.reduce((a,m)=>a+keyX(m),0)/nx.notes.length;
+    hd.devT=Math.max(-0.3,Math.min(0.3,(c1-c0)*0.07));
+  }else hd.devT=0;
   for(let i=1;i<=5;i++){
     const F=hd.f[i];F.assigned=assign[i]!=null;
     const mcpZ=hd.mzT+(i===1?0:MCPO[i][2]);
@@ -636,9 +733,18 @@ const clamp01=x=>Math.max(0,Math.min(1,x));
 function updateHand(hd,k){
   const dir=hd.h==='R'?1:-1;
   hd.mz+=(hd.mzT-hd.mz)*k;hd.my+=(hd.myT-hd.my)*k;
+  hd.roll+=(hd.rollT-hd.roll)*k*0.8;hd.dev+=(hd.devT-hd.dev)*k*0.6;
   const O=new V3(hd.anchor,hd.my,hd.mz);
-  const at=o=>new V3(O.x+dir*o[0],O.y+o[1],O.z+o[2]);
-  const W=at([0.05,-0.45,3.4]),E=W.clone().add(new V3(dir*1.2,-1.4,8));
+  // the elbow stays beside the body, so the forearm angles out when the hand travels far from centre
+  const elbow=new V3(keyX(60)+dir*6.5,O.y-2.6,O.z+12);
+  const fa=Math.atan2(O.x-elbow.x,elbow.z-O.z);
+  const yaw=Math.max(-0.75,Math.min(0.75,-0.55*fa))-hd.dev;
+  const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(0,yaw,dir*hd.roll,'YXZ'));
+  hd.q=q;
+  const wo=new V3(dir*WRISTO[0],WRISTO[1],WRISTO[2]);
+  const W=O.clone().add(wo.clone().applyQuaternion(q));
+  const at=o=>W.clone().add(new V3(dir*o[0],o[1],o[2]).sub(wo).applyQuaternion(q));
+  const E=W.clone().add(elbow.clone().sub(W).normalize().multiplyScalar(9.5));
   const L={};
   for(let i=1;i<=5;i++){
     const F=hd.f[i],B=BONE[i],R=RAD[i];
@@ -647,7 +753,7 @@ function updateHand(hd,k){
     let pts,u;
     if(i===1){
       const C=at(BASEO[1]);
-      const rest=new V3(-0.38*dir,-0.42,-0.82).normalize(),toT=F.pos.clone().sub(C).normalize();
+      const rest=new V3(-0.38*dir,-0.42,-0.82).normalize().applyQuaternion(q),toT=F.pos.clone().sub(C).normalize();
       const mcp=C.clone().addScaledVector(rest.multiplyScalar(0.55).add(toT.multiplyScalar(0.45)).normalize(),B[0]);
       const ch=chainPts(mcp,F.pos,B.slice(1));pts=[C,...ch.pts];u=ch.u;
       F.cross=dir*(F.pos.x-at(MCPO[2]).x); // >0: thumb tip has passed under the index knuckle
@@ -695,8 +801,8 @@ function updateHand(hd,k){
   placeBlob(hd.heel,mid(P[3].pts[0],W,0.2),mid(P[2].pts[1],P[5].pts[1],0.5).lerp(W,0.85),1.55,0.55);
   placeSeg(hd.fore,E,W,0.95);
   hd.carp.forEach((c,j)=>{const t=(j%4)/3,row=j<4?0.25:0.55;c.position.copy(mid(P[2].pts[0],P[5].pts[0],t).lerp(W,row));c.scale.setScalar(0.22)});
-  placeSeg(hd.radius,E.clone().add(new V3(-dir*0.3,0,0)),W.clone().add(new V3(-dir*0.35,0,0)),0.13);
-  placeSeg(hd.ulna,E.clone().add(new V3(dir*0.3,0,0)),W.clone().add(new V3(dir*0.4,0,0)),0.11);
+  placeSeg(hd.radius,E.clone().add(new V3(-dir*0.3,0.1,0)),at([-0.5,-0.42,3.3]),0.13); // radius turns around the ulna
+  placeSeg(hd.ulna,E.clone().add(new V3(dir*0.3,-0.1,0)),at([0.5,-0.5,3.3]),0.11);
   // muscle bellies
   const mu=hd.mus;
   placeBlob(mu.flexF,E.clone().lerp(W,0.35).add(new V3(0,-0.3,0)),E.clone().lerp(W,0.9).add(new V3(0,-0.3,0)),0.5,0.38);
@@ -741,7 +847,7 @@ function loadText(hd){
   const L=hd.load;if(!L||L.flex==null)return '';
   const top=Object.keys(MUSNAME).map(k=>[k,L[k]]).sort((a,b)=>b[1]-a[1])[0];
   const pct=Math.round(top[1]*100);
-  return `${hd.h==='R'?'右':'左'}手最吃力：<b class="lv${pct>=70?2:pct>=45?1:0}">${MUSNAME[top[0]]} ${pct}%</b>（${(hd.why&&hd.why[top[0]])||MUSWHY[top[0]]}）　拇指到小指 ${L.span.toFixed(1)} 鍵寬`;
+  return `${hd.h==='R'?'右':'左'}手最吃力：<b class="lv${pct>=70?2:pct>=45?1:0}">${MUSNAME[top[0]]} ${pct}%</b>（${(hd.why&&hd.why[top[0]])||MUSWHY[top[0]]}）　拇指到小指 ${L.span.toFixed(1)} 鍵寬　${hd.roll>=0?'旋前':'旋後'} ${Math.abs(Math.round(hd.roll*57.3))}°`;
 }
 const pressedKeys=new Map();
 function frameUpdate_(force){
