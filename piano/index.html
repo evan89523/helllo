@@ -488,6 +488,7 @@ function analyze(){
 }
 function cur(){return S.mode==='mine'?S.mine:S.sug}
 function renderAll(){
+  S.par=null;
   for(const h of ['R','L']){
     const res=cur()[h],row=$('row'+h);
     row.innerHTML=S[h].length?S[h].map((e,i)=>{
@@ -628,20 +629,30 @@ function placeBlob(m,a,b,w,t){ // ellipsoid along a→b, width w, thickness t
 }
 // planar chain IK: lengths L, distance D, elevation angle psi → absolute segment angles
 function chainShape(L,p){let x=0,y=0;const a=[0,-p,-(1+PIPK)*p];for(let i=0;i<L.length;i++){x+=L[i]*Math.cos(a[i]);y+=L[i]*Math.sin(a[i])}return [Math.hypot(x,y),Math.atan2(y,x)]}
-function solveChain(L,D,psi){
-  const PMAX=1.65;let p;
-  if(D>=chainShape(L,0)[0])p=0;else if(D<=chainShape(L,PMAX)[0])p=PMAX;
-  else{let lo=0,hi=PMAX;for(let i=0;i<24;i++){const m=(lo+hi)/2;if(chainShape(L,m)[0]>D)lo=m;else hi=m}p=(lo+hi)/2}
-  const b=psi-chainShape(L,p)[1];
-  return {ang:[b,b-p,b-(1+PIPK)*p].slice(0,L.length),p};
+// joint limits (radians). yaw: neutral direction and allowed side-to-side range of each finger, + = towards the little finger
+const YAWN=[0,-0.45,-0.1,0,0.08,0.18],YAWLIM=[0,0.75,0.35,0.28,0.28,0.42];
+const MCPLIM=[-0.35,1.5],PIPMAX=1.75,THUMBLIM=[-1.25,0.45],THUMBIPMAX=1.3;
+function tipOf(L,b,p){let x=0,y=0;const a=[b,b-p,b-(1+PIPK)*p];for(let i=0;i<L.length;i++){x+=L[i]*Math.cos(a[i]);y+=L[i]*Math.sin(a[i])}return [x,y]}
+// closest reachable pose to (h,v) with the proximal angle b in [bMin,bMax] and middle joint p in [0,pMax]
+function solveLimited(L,h,v,bMin,bMax,pMax){
+  const D=Math.hypot(h,v),psi=Math.atan2(v,h);
+  let best={e:1e9,b:0,p:0};
+  const test=p=>{const ph=chainShape(L,p)[1];const b=Math.max(bMin,Math.min(bMax,psi-ph));const [x,y]=tipOf(L,b,p);const e=Math.hypot(x-h,y-v);if(e<best.e-1e-9)best={e,b,p}};
+  for(let j=0;j<=32;j++)test(pMax*j/32);
+  const c=best.p,st=pMax/32;for(let j=-8;j<=8;j++){const p=c+st*j/8;if(p>=0&&p<=pMax)test(p)}
+  return best;
 }
-function chainPts(M,T,L){
-  const dx=T.x-M.x,dy=T.y-M.y,dz=T.z-M.z,hz=Math.hypot(dx,dz)||1e-6;
-  const u=new V3(dx/hz,0,dz/hz),D=Math.hypot(hz,dy),psi=Math.atan2(dy,hz);
-  const {ang,p}=solveChain(L,D,psi);
-  const pts=[M.clone()];let P=M.clone();
-  ang.forEach((a,i)=>{P=P.clone().addScaledVector(u,L[i]*Math.cos(a));P.y+=L[i]*Math.sin(a);pts.push(P)});
-  return {pts,u,ang,p};
+// solve one finger from its knuckle M toward target T in the hand frame q (dir mirrors the left hand)
+function fingerIK(M,T,L,q,dir,yawN,yawLim,bMin,bMax,pMax){
+  const d=T.clone().sub(M).applyQuaternion(q.clone().invert());d.x*=dir;
+  const yaw=Math.atan2(d.x,-d.z),yc=Math.max(yawN-yawLim,Math.min(yawN+yawLim,yaw));
+  const h=d.x*Math.sin(yc)-d.z*Math.cos(yc);
+  const sol=solveLimited(L,h,d.y,bMin,bMax,pMax);
+  const ang=[sol.b,sol.b-sol.p,sol.b-(1+PIPK)*sol.p].slice(0,L.length);
+  const uL=new V3(Math.sin(yc)*dir,0,-Math.cos(yc));
+  const pts=[M.clone()];let P=new V3();
+  ang.forEach((a,i)=>{P=P.clone().addScaledVector(uL,L[i]*Math.cos(a));P.y+=L[i]*Math.sin(a);pts.push(P.clone().applyQuaternion(q).add(M))});
+  return {pts,u:uL.applyQuaternion(q),yaw:yc,p:sol.p,b:sol.b,err:sol.e};
 }
 function mk(geo,mat,parent,shadow){const m=new THREE.Mesh(geo,mat);if(shadow)m.castShadow=true;parent.add(m);return m}
 function makeHand(h){
@@ -688,50 +699,45 @@ function setLook(v){
   for(const hd of Object.values(H)){hd.G.mus.visible=v==='mus';hd.G.ten.visible=see;hd.G.bone.visible=v==='bone'}
 }
 
-// target pose for a hand at the current time
+// hand placement for one event of one hand
+function evParams(h,i){
+  const ev=S[h],res=cur()[h],dir=h==='R'?1:-1,a={};
+  ev[i].notes.forEach((m,k)=>a[res.fing[i][k]]=m);
+  const fs=Object.keys(a).map(Number).sort((x,y)=>x-y);
+  let s=0;fs.forEach(f=>s+=keyX(a[f])-dir*TIPX[f]);
+  const thumbBlk=a[1]!=null&&isBlack(a[1]),anyBlk=fs.some(f=>f!==1&&isBlack(a[f]));
+  const side=fs.reduce((x,f)=>x+(f-3)/2,0)/fs.length;
+  const spanK=fs.length>1?Math.abs(keyX(a[fs[fs.length-1]])-keyX(a[fs[0]])):0;
+  // black keys pull the hand in towards the fallboard; the forearm rolls toward the playing side
+  return {a,fs,anchor:s/fs.length,mz:thumbBlk?-1.6:anyBlk?-0.3:1.0,my:WTOP+2.0+(anyBlk||thumbBlk?0.3:0),roll:-side*0.38-0.06+(spanK>5?0.05:0)};
+}
+const smooth=x=>x*x*(3-2*x),lerp=(a,b,t)=>a+(b-a)*t;
+function keyTgt(F,i,m,lift,mz){
+  const blk=isBlack(m),r=RAD[i][RAD[i].length-1],mcpZ=mz+(i===1?0:MCPO[i][2]);
+  const z=blk?Math.max(-5.6,Math.min(-2.6,mcpZ-REACH[i]+0.2)):Math.max(-5.4,Math.min(-0.5,mcpZ-REACH[i]));
+  F.tgt.set(keyX(m),(blk?BTOP:WTOP)+r+lift,z);F.relax=false;
+}
 function pose(h){
-  const hd=H[h],ev=S[h],res=cur()[h];
+  const hd=H[h],ev=S[h];
+  hd.vis=ev.length?1:0;if(!ev.length)return -1;
+  if(!S.par||!S.par[h]||S.par[h].length!==ev.length)S.par={R:S.R.map((_,i)=>evParams('R',i)),L:S.L.map((_,i)=>evParams('L',i))};
+  const par=S.par[h];
   let idx=-1;for(let i=0;i<ev.length;i++){if(ev[i].t<=S.t+1e-6)idx=i;else break}
-  const dir=h==='R'?1:-1;
-  let assign={},pressed=false;
-  if(idx>=0){const e=ev[idx];pressed=S.t<e.t+e.dur*0.92;e.notes.forEach((m,k)=>assign[res.fing[idx][k]]=m)}
-  else if(ev.length){ev[0].notes.forEach((m,k)=>assign[res.fing[0][k]]=m)}
-  const fs=Object.keys(assign).map(Number).sort((a,b)=>a-b);
-  if(fs.length){let s=0;fs.forEach(f=>s+=keyX(assign[f])-dir*TIPX[f]);hd.anchorT=s/fs.length}
-  // black keys pull the whole hand in towards the fallboard, a thumb on a black key even more
-  const thumbBlk=assign[1]!=null&&isBlack(assign[1]),anyBlk=fs.some(f=>f!==1&&isBlack(assign[f]));
-  hd.mzT=thumbBlk?-1.6:anyBlk?-0.3:1.0;
-  hd.myT=WTOP+2.0+(anyBlk||thumbBlk?0.3:0);
-  hd.vis=ev.length?1:0;
-  // forearm rotation: pronate onto the thumb side, supinate onto the little-finger side
-  if(fs.length){
-    const side=fs.reduce((a,f)=>a+(f-3)/2,0)/fs.length;     // -1 thumb … +1 little finger
-    const spanK=fs.length>1?Math.abs(keyX(assign[fs[fs.length-1]])-keyX(assign[fs[0]])):0;
-    hd.rollT=-side*0.42*(pressed?1:0.6)-0.06+(spanK>5?0.05:0);
-  }
-  // wrist deviation: lean the hand toward the next position in a run
-  const nx=ev[idx+1];
-  if(nx&&idx>=0&&nx.t-ev[idx].t<1.01){
-    const c0=ev[idx].notes.reduce((a,m)=>a+keyX(m),0)/ev[idx].notes.length,c1=nx.notes.reduce((a,m)=>a+keyX(m),0)/nx.notes.length;
-    hd.devT=Math.max(-0.3,Math.min(0.3,(c1-c0)*0.07));
-  }else hd.devT=0;
+  const i0=Math.max(idx,0),e=ev[i0],P=par[i0];
+  const pressed=idx>=0&&S.t<e.t+e.dur*0.92;
+  // while a note sounds, the wrist already glides toward the next position
+  const nx=ev[i0+1],N=nx&&nx.t-(e.t+e.dur)<0.6?par[i0+1]:null;
+  const span=nx?nx.t-e.t:e.dur;
+  const w=idx<0||!N?0:smooth(Math.max(0,Math.min(1,(S.t-e.t)/Math.max(span,1e-3))))*0.7;
+  hd.anchorT=N?lerp(P.anchor,N.anchor,w):P.anchor;
+  hd.mzT=N?lerp(P.mz,N.mz,w):P.mz;hd.myT=N?lerp(P.my,N.my,w):P.my;
+  hd.rollT=(N?lerp(P.roll,N.roll,w):P.roll)*(pressed?1:0.7);
+  hd.devT=N?Math.max(-0.3,Math.min(0.3,(N.anchor-P.anchor)*0.07)):0;
   for(let i=1;i<=5;i++){
-    const F=hd.f[i];F.assigned=assign[i]!=null;
-    const mcpZ=hd.mzT+(i===1?0:MCPO[i][2]);
-    if(F.assigned){
-      const m=assign[i],blk=isBlack(m);F.down=pressed;
-      const r=RAD[i][RAD[i].length-1];
-      const z=blk?Math.max(-5.6,Math.min(-2.6,mcpZ-REACH[i]+0.2)):Math.max(-5.4,Math.min(-0.5,mcpZ-REACH[i]));
-      F.tgt.set(keyX(m),(blk?BTOP:WTOP)+r+(pressed?-0.14:0.7),z);
-    }else{
-      F.down=false;
-      let x=hd.anchorT+dir*TIPX[i]*0.95;
-      const lo=fs.filter(f=>f<i).pop(),hi=fs.find(f=>f>i);
-      if(lo!=null&&hi!=null){const xl=keyX(assign[lo]),xh=keyX(assign[hi]);x=xl+(xh-xl)*(i-lo)/(hi-lo)}
-      else if(lo!=null)x=keyX(assign[lo])+dir*(i-lo)*0.95;
-      else if(hi!=null)x=keyX(assign[hi])-dir*(hi-i)*0.95;
-      F.tgt.set(x,WTOP+1.05+(i===4?0.1:0),mcpZ-REACH[i]+0.3);
-    }
+    const F=hd.f[i];F.assigned=P.a[i]!=null;F.down=false;
+    if(F.assigned&&(pressed||idx<0||!N||N.a[i]==null||N.a[i]===P.a[i])){F.down=pressed;keyTgt(F,i,P.a[i],pressed?-0.14:0.7,hd.mzT)}
+    else if(N&&N.a[i]!=null){keyTgt(F,i,N.a[i],0.55+(1-w)*0.35,hd.mzT)} // get ready for the next note
+    else F.relax=true;
   }
   return idx;
 }
@@ -754,23 +760,31 @@ function updateHand(hd,k){
   const L={};
   for(let i=1;i<=5;i++){
     const F=hd.f[i],B=BONE[i],R=RAD[i];
+    if(F.relax){ // a resting finger hangs in a natural curve in front of its own knuckle
+      if(i===1)F.tgt.copy(at([-1.75,-1.2,-0.3]));
+      else F.tgt.copy(at(MCPO[i]).add(new V3(dir*Math.sin(YAWN[i]),0,-Math.cos(YAWN[i])).applyQuaternion(q).setY(0).normalize().multiplyScalar(REACH[i])));
+      F.tgt.y=Math.max(F.tgt.y-1.0,WTOP+0.95);
+    }
     if(!F.init){F.pos.copy(F.tgt);F.init=1}
     F.pos.lerp(F.tgt,Math.min(1,k*1.5));
     let pts,u;
     if(i===1){
       const C=at(BASEO[1]);
       const rest=new V3(-0.38*dir,-0.42,-0.82).normalize().applyQuaternion(q),toT=F.pos.clone().sub(C).normalize();
-      const mcp=C.clone().addScaledVector(rest.multiplyScalar(0.55).add(toT.multiplyScalar(0.45)).normalize(),B[0]);
-      const ch=chainPts(mcp,F.pos,B.slice(1));pts=[C,...ch.pts];u=ch.u;
+      const mcp=C.clone().addScaledVector(rest.multiplyScalar(0.6).add(toT.multiplyScalar(0.4)).normalize(),B[0]);
+      const ch=fingerIK(mcp,F.pos,B.slice(1),q,dir,YAWN[1],YAWLIM[1],THUMBLIM[0],THUMBLIM[1],THUMBIPMAX);
+      pts=[C,...ch.pts];u=ch.u;
       F.cross=dir*(F.pos.x-at(MCPO[2]).x); // >0: thumb tip has passed under the index knuckle
     }else{
       const base=at(BASEO[i]),M=at(MCPO[i]);
-      const ch=chainPts(M,F.pos,B.slice(1));pts=[base,...ch.pts];u=ch.u;
-      F.yaw=Math.atan2(u.x,-u.z)*dir*180/Math.PI; // + = towards the little finger
-      F.flexion=ch.p;
+      const mc=at(MCPO[i]).sub(base).applyQuaternion(q.clone().invert()),mcA=Math.atan2(mc.y,Math.hypot(mc.x,mc.z));
+      // MCP may hyperextend about 20° and flex about 85°
+      const ch=fingerIK(M,F.pos,B.slice(1),q,dir,YAWN[i],YAWLIM[i],mcA-MCPLIM[1],mcA-MCPLIM[0],PIPMAX);
+      pts=[base,...ch.pts];u=ch.u;
+      F.yaw=ch.yaw*180/Math.PI;F.flexion=ch.p;F.reachErr=ch.err;
     }
     F.pts=pts;
-    const side=new V3().crossVectors(u,upV).normalize();
+    const side=new V3().crossVectors(u,new V3(0,1,0).applyQuaternion(q)).normalize();
     const nrm=[];for(let s=0;s<pts.length-1;s++){const t=pts[s+1].clone().sub(pts[s]).normalize();nrm[s]=new V3().crossVectors(side,t).normalize()}
     // skin, bones
     for(let s=0;s<F.n;s++){
